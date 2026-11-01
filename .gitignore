@@ -1,0 +1,30 @@
+
+# .NET
+**/bin/
+**/obj/
+.vs/
+*.user
+
+# React
+**/node_modules/
+**/dist/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+**/appsettings.Development.json
+**/appsettings.Production.json
+**/secrets.json
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Uploaded photos
+uploads/
+**/uploads/

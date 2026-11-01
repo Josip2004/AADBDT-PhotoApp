@@ -1,0 +1,6 @@
+@PhotoApp.Api_HostAddress = http://localhost:5021
+
+GET {{PhotoApp.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
