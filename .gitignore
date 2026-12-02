@@ -28,3 +28,17 @@ Thumbs.db
 # Uploaded photos
 uploads/
 **/uploads/
+
+# Database backups and dumps
+*.dump
+*.dump.sha256
+*.backup
+*.bak
+
+# Test output and logs
+tests/output/
+*.log
+
+# Local tooling
+.claude/
+appsettings.*.local.json

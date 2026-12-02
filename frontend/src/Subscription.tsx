@@ -1,5 +1,5 @@
 import { useEffect, useState, type SubmitEvent } from 'react'
-import { readErrorMessage } from './api.ts'
+import { API_BASE_URL, readErrorMessage, SessionExpiredError } from './api.ts'
 import { packages } from './packages.ts'
 
 interface SubscriptionInfo {
@@ -17,9 +17,13 @@ interface SubscriptionInfo {
 }
 
 async function fetchSubscription(token: string): Promise<SubscriptionInfo> {
-  const response = await fetch('http://localhost:5021/api/subscription', {
+  const response = await fetch(`${API_BASE_URL}/api/subscription`, {
     headers: { Authorization: `Bearer ${token}` },
   })
+
+  if (response.status === 401) {
+    throw new SessionExpiredError()
+  }
 
   if (!response.ok) {
     throw new Error('Request failed')
@@ -38,7 +42,13 @@ function formatUtcDate(date: string) {
   return `${formatted} UTC`
 }
 
-function Subscription({ token }: { token: string }) {
+interface SubscriptionProps {
+  token: string
+  // Called on 401: the login expired or is no longer valid.
+  onSessionExpired: () => void
+}
+
+function Subscription({ token, onSessionExpired }: SubscriptionProps) {
   const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null)
   const [selectedPackage, setSelectedPackage] = useState('')
   const [error, setError] = useState('')
@@ -48,8 +58,14 @@ function Subscription({ token }: { token: string }) {
   useEffect(() => {
     fetchSubscription(token)
       .then(setSubscription)
-      .catch(() => setError('Could not load your subscription. Your session may have expired, so please log in again.'))
-  }, [token])
+      .catch((error) => {
+        if (error instanceof SessionExpiredError) {
+          onSessionExpired()
+        } else {
+          setError('Could not load your subscription. Please try again.')
+        }
+      })
+  }, [token, onSessionExpired])
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -58,7 +74,7 @@ function Subscription({ token }: { token: string }) {
     setSubmitting(true)
 
     try {
-      const response = await fetch('http://localhost:5021/api/subscription/change', {
+      const response = await fetch(`${API_BASE_URL}/api/subscription/change`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -68,7 +84,7 @@ function Subscription({ token }: { token: string }) {
       })
 
       if (response.status === 401) {
-        setError('Your session has expired. Please log in again.')
+        onSessionExpired()
         return
       }
 
@@ -81,8 +97,12 @@ function Subscription({ token }: { token: string }) {
       setSuccess(`Change to ${selectedPackage} requested. The new package becomes active the following day at 00:00 UTC.`)
       setSelectedPackage('')
       setSubscription(await fetchSubscription(token))
-    } catch {
-      setError('Could not reach the server. Please try again.')
+    } catch (error) {
+      if (error instanceof SessionExpiredError) {
+        onSessionExpired()
+      } else {
+        setError('Could not reach the server. Please try again.')
+      }
     } finally {
       setSubmitting(false)
     }

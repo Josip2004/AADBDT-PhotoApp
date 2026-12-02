@@ -1,4 +1,5 @@
 import { useState, type SubmitEvent } from 'react'
+import { API_BASE_URL } from './api.ts'
 import { packages } from './packages.ts'
 
 function Register() {
@@ -38,7 +39,7 @@ function Register() {
     setSubmitting(true)
 
     try {
-      const response = await fetch('http://localhost:5021/api/auth/register', {
+      const response = await fetch(`${API_BASE_URL}/api/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password, package: selectedPackage }),

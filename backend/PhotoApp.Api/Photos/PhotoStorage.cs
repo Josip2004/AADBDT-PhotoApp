@@ -1,7 +1,7 @@
 namespace PhotoApp.Api.Photos;
 
 // Local file storage. Files are saved under one root folder that is never served directly.
-public class PhotoStorage
+public class PhotoStorage : IPhotoFileReader, IPhotoFileDeleter
 {
     private readonly string _rootPath;
 
@@ -30,6 +30,25 @@ public class PhotoStorage
         var isInsideRoot = fullPath.StartsWith(_rootPath + Path.DirectorySeparatorChar, StringComparison.Ordinal);
 
         return isInsideRoot ? fullPath : null;
+    }
+
+    public Stream? OpenRead(string relativePath)
+    {
+        var fullPath = GetFullPath(relativePath);
+
+        if (fullPath is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 81920, useAsync: true);
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
     }
 
     public void Delete(string relativePath)

@@ -129,10 +129,24 @@ public class PhotoUploadService
             photo.UploadedAtUtc = DateTime.UtcNow;
             _context.Photos.Add(photo);
             await _context.SaveChangesAsync();
+
+            // Counts towards the daily limit. It is in the same transaction as the photo,
+            // so either both are saved or neither is, and it stays when the photo is deleted later.
+            _context.UploadHistories.Add(new UploadHistory
+            {
+                UserId = userId,
+                PhotoId = photo.Id,
+                UploadedAtUtc = photo.UploadedAtUtc.Value
+            });
+            await _context.SaveChangesAsync();
+
             await _hashtagService.AddToPhotoAsync(photo.Id, hashtags);
 
             await transaction.CommitAsync();
             saved = true;
+
+            // A package that became active inside this transaction is reported only now, after the commit.
+            await _subscriptionService.PublishCommittedActivationsAsync();
 
             return new PhotoUploadResult
             {
@@ -151,6 +165,12 @@ public class PhotoUploadService
         }
         finally
         {
+            if (!saved)
+            {
+                // The transaction was rolled back (or never started), so a package activation inside it did not happen.
+                _subscriptionService.DiscardUncommittedActivations();
+            }
+
             if (!saved && storedPath is not null)
             {
                 _storage.Delete(storedPath);

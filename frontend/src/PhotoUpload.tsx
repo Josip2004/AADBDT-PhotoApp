@@ -1,5 +1,5 @@
 import { useEffect, useState, type SubmitEvent } from 'react'
-import { readErrorMessage } from './api.ts'
+import { API_BASE_URL, readErrorMessage, SessionExpiredError } from './api.ts'
 import { formatFileSize, parseHashtags } from './photos.ts'
 
 interface SubscriptionInfo {
@@ -20,9 +20,13 @@ interface UploadedPhoto {
 }
 
 async function fetchSubscription(token: string): Promise<SubscriptionInfo> {
-  const response = await fetch('http://localhost:5021/api/subscription', {
+  const response = await fetch(`${API_BASE_URL}/api/subscription`, {
     headers: { Authorization: `Bearer ${token}` },
   })
+
+  if (response.status === 401) {
+    throw new SessionExpiredError()
+  }
 
   if (!response.ok) {
     throw new Error('Request failed')
@@ -35,7 +39,13 @@ function isPositiveInteger(value: string) {
   return /^[1-9][0-9]*$/.test(value)
 }
 
-function PhotoUpload({ token }: { token: string }) {
+interface PhotoUploadProps {
+  token: string
+  // Called on 401: the login expired or is no longer valid.
+  onSessionExpired: () => void
+}
+
+function PhotoUpload({ token, onSessionExpired }: PhotoUploadProps) {
   const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null)
   const [subscriptionError, setSubscriptionError] = useState('')
   const [file, setFile] = useState<File | null>(null)
@@ -53,8 +63,14 @@ function PhotoUpload({ token }: { token: string }) {
   useEffect(() => {
     fetchSubscription(token)
       .then(setSubscription)
-      .catch(() => setSubscriptionError('Could not load your package limits. Your session may have expired.'))
-  }, [token])
+      .catch((error) => {
+        if (error instanceof SessionExpiredError) {
+          onSessionExpired()
+        } else {
+          setSubscriptionError('Could not load your package limits. Please try again.')
+        }
+      })
+  }, [token, onSessionExpired])
 
   // Releases the old preview address when it changes or when the page closes.
   useEffect(() => {
@@ -145,14 +161,14 @@ function PhotoUpload({ token }: { token: string }) {
 
     try {
       // The browser sets the multipart Content-Type itself.
-      const response = await fetch('http://localhost:5021/api/photos/upload', {
+      const response = await fetch(`${API_BASE_URL}/api/photos/upload`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
         body: formData,
       })
 
       if (response.status === 401) {
-        setError('Your session has expired. Please log in again.')
+        onSessionExpired()
         return
       }
 
@@ -176,8 +192,12 @@ function PhotoUpload({ token }: { token: string }) {
       setHeight('')
       setFormat('')
       setSubscription(await fetchSubscription(token))
-    } catch {
-      setError('Could not reach the server. Please try again.')
+    } catch (error) {
+      if (error instanceof SessionExpiredError) {
+        onSessionExpired()
+      } else {
+        setError('Could not reach the server. Please try again.')
+      }
     } finally {
       setUploading(false)
     }

@@ -1,4 +1,5 @@
 import { useState, type SubmitEvent } from 'react'
+import { API_BASE_URL } from './api.ts'
 
 function Login({ onLogin }: { onLogin: (token: string, email: string, roles: string[]) => void }) {
   const [email, setEmail] = useState('')
@@ -18,7 +19,7 @@ function Login({ onLogin }: { onLogin: (token: string, email: string, roles: str
     setSubmitting(true)
 
     try {
-      const loginResponse = await fetch('http://localhost:5021/api/auth/login', {
+      const loginResponse = await fetch(`${API_BASE_URL}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
@@ -36,7 +37,7 @@ function Login({ onLogin }: { onLogin: (token: string, email: string, roles: str
 
       const loginData = await loginResponse.json()
 
-      const meResponse = await fetch('http://localhost:5021/api/auth/me', {
+      const meResponse = await fetch(`${API_BASE_URL}/api/auth/me`, {
         headers: { Authorization: `Bearer ${loginData.accessToken}` },
       })
 

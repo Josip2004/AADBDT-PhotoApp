@@ -11,7 +11,8 @@ public class PhotoEditResult
     public string? Error { get; set; }
 }
 
-// Lets the owner of a photo change its description and hashtags, and nothing else.
+// Changes the description and hashtags of a photo, and nothing else.
+// Owners can edit only their own photos. Administrators can edit any photo.
 public class PhotoEditService
 {
     private readonly AppDbContext _context;
@@ -23,7 +24,21 @@ public class PhotoEditService
         _hashtagService = hashtagService;
     }
 
-    public async Task<PhotoEditResult> EditAsync(int photoId, string userId, PhotoEditRequest request)
+    // Used by PUT /api/photos/{id}. Old text-only photos have no owner, so no user can edit them.
+    public Task<PhotoEditResult> EditAsync(int photoId, string userId, PhotoEditRequest request)
+    {
+        return EditPhotoAsync(photoId, userId, request);
+    }
+
+    // Used only by the administrator's EditPhotoCommand. There is no owner check,
+    // so old text-only photos can be edited too. The validation rules are the same.
+    public Task<PhotoEditResult> EditAsAdminAsync(int photoId, PhotoEditRequest request)
+    {
+        return EditPhotoAsync(photoId, null, request);
+    }
+
+    // requiredOwnerId is null when an administrator edits the photo.
+    private async Task<PhotoEditResult> EditPhotoAsync(int photoId, string? requiredOwnerId, PhotoEditRequest request)
     {
         var photo = await _context.Photos
             .Where(p => p.Id == photoId)
@@ -35,8 +50,7 @@ public class PhotoEditService
             return Failed(StatusCodes.Status404NotFound, "Photo not found.");
         }
 
-        // Old text-only photos have no owner, so nobody can edit them.
-        if (photo.OwnerId != userId)
+        if (requiredOwnerId is not null && photo.OwnerId != requiredOwnerId)
         {
             return Failed(StatusCodes.Status403Forbidden, "You can edit only your own photos.");
         }
@@ -60,7 +74,7 @@ public class PhotoEditService
         // This update writes only the description and locks the photo row,
         // so simultaneous edits of one photo run one after the other.
         var updatedRows = await _context.Photos
-            .Where(p => p.Id == photoId && p.OwnerId == userId)
+            .Where(p => p.Id == photoId && (requiredOwnerId == null || p.OwnerId == requiredOwnerId))
             .ExecuteUpdateAsync(setters => setters.SetProperty(p => p.Description, description));
 
         if (updatedRows == 0)

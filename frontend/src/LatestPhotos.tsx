@@ -8,9 +8,10 @@ interface LatestPhotosProps {
   refreshVersion: number
   onOpenPhoto: (photo: Photo) => void
   onEdited: () => void
+  onSessionExpired: () => void
 }
 
-function LatestPhotos({ token, refreshVersion, onOpenPhoto, onEdited }: LatestPhotosProps) {
+function LatestPhotos({ token, refreshVersion, onOpenPhoto, onEdited, onSessionExpired }: LatestPhotosProps) {
   const [photos, setPhotos] = useState<Photo[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -58,7 +59,7 @@ function LatestPhotos({ token, refreshVersion, onOpenPhoto, onEdited }: LatestPh
 
       <div className="photo-list">
         {photos.map((photo) => (
-          <PhotoCard key={photo.id} photo={photo} token={token} onOpen={onOpenPhoto} onEdited={onEdited} />
+          <PhotoCard key={photo.id} photo={photo} token={token} onOpen={onOpenPhoto} onEdited={onEdited} onSessionExpired={onSessionExpired} />
         ))}
       </div>
     </section>

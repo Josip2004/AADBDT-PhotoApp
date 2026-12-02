@@ -1,6 +1,5 @@
 import { useRef, useState, type SubmitEvent } from 'react'
-import { API_BASE_URL, authHeaders, readErrorMessage } from './api.ts'
-import { parseHashtags, type Photo } from './photos.ts'
+import { parseHashtags } from './photos.ts'
 
 // The same limits as PhotoMetadataRules in the backend, which makes the final decision.
 const maxDescriptionLength = 1000
@@ -29,15 +28,22 @@ function getValidationError(description: string, hashtags: string[]) {
   return ''
 }
 
+export interface PhotoChanges {
+  description: string
+  hashtags: string[]
+}
+
 interface PhotoEditFormProps {
-  photo: Photo
-  token: string
+  photo: { description: string; hashtags: string[] }
+  // Sends the changes to the backend and throws an Error with a readable message if saving failed.
+  // The owner's photo card and the admin photo list pass different functions, because they use different endpoints.
+  save: (changes: PhotoChanges) => Promise<void>
   onSaved: () => void
   onCancel: () => void
 }
 
 // Only the description and hashtags can be changed. The image, owner and upload date are not part of the form.
-function PhotoEditForm({ photo, token, onSaved, onCancel }: PhotoEditFormProps) {
+function PhotoEditForm({ photo, save, onSaved, onCancel }: PhotoEditFormProps) {
   const [description, setDescription] = useState(photo.description)
   const [hashtags, setHashtags] = useState(photo.hashtags.join(', '))
   const [error, setError] = useState('')
@@ -66,25 +72,10 @@ function PhotoEditForm({ photo, token, onSaved, onCancel }: PhotoEditFormProps) 
     setSaving(true)
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/photos/${photo.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
-        body: JSON.stringify({ description: cleanDescription, hashtags: hashtagList }),
-      })
-
-      if (response.status === 401) {
-        setError('Your session has expired. Please log in again.')
-        return
-      }
-
-      if (!response.ok) {
-        setError(await readErrorMessage(response, 'The photo could not be saved. Please try again.'))
-        return
-      }
-
+      await save({ description: cleanDescription, hashtags: hashtagList })
       onSaved()
-    } catch {
-      setError('Could not reach the server. Please try again.')
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'The photo could not be saved. Please try again.')
     } finally {
       requestRunning.current = false
       setSaving(false)

@@ -585,17 +585,24 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  /* "safe" keeps the top reachable when the content is taller than the screen and has to scroll. */
+  justify-content: safe center;
   gap: 12px;
   padding: 16px;
+  overflow-y: auto;
   background: rgba(17, 24, 39, 0.85);
 }
 
+.photo-modal > * {
+  flex-shrink: 0;
+}
+
+/* Leaves room below the image for the caption and the download panel.
+   On very short screens the image keeps at least 200px and the window scrolls instead. */
 .photo-modal img {
   display: block;
-  min-height: 0;
   max-width: 100%;
-  max-height: calc(100vh - 140px);
+  max-height: max(200px, calc(100vh - 480px));
   background: var(--card);
 }
 
@@ -628,6 +635,134 @@
 }
 
 .photo-modal-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Downloading from the full-size photo */
+.photo-download {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 720px;
+  padding: 16px 20px;
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+}
+
+.photo-download-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.photo-download h3 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.photo-download-form fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 0 0;
+  border: none;
+  border-top: 1px solid var(--border);
+}
+
+.photo-download-form legend {
+  padding: 0 8px 0 0;
+  font-weight: 600;
+}
+
+.photo-download-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 500;
+}
+
+.photo-download-form input[type='text'],
+.photo-download-form select {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+}
+
+.photo-download-form input:hover,
+.photo-download-form select:hover {
+  border-color: #9ca3af;
+}
+
+.photo-download-form input:focus,
+.photo-download-form select:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.photo-download-filters {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 8px 24px;
+}
+
+.photo-download-form .checkbox-label {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.photo-download-form .checkbox-label input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.photo-download .photo-download-hint {
+  grid-column: 1 / -1;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.photo-download button {
+  padding: 10px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.photo-download-form button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.photo-download button:hover {
+  background: var(--accent-dark);
+}
+
+.photo-download button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.photo-download button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -746,4 +881,18 @@
     margin-top: 8px;
     padding: 20px 16px;
   }
+
+  .photo-modal img {
+    max-height: 60vh;
+  }
+
+  .photo-download {
+    padding: 16px;
+  }
+}
+
+/* Message on the login page after the session ended */
+.session-message {
+  max-width: 400px;
+  margin: 0 auto;
 }

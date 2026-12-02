@@ -1,4 +1,4 @@
-export const API_BASE_URL = 'http://localhost:5021'
+export { API_BASE_URL } from './config.ts'
 
 // Public requests send the token only when the user is logged in.
 export function authHeaders(token: string): Record<string, string> {
@@ -13,4 +13,13 @@ export async function readErrorMessage(response: Response, fallback: string) {
     response.headers.get('content-type')?.includes('text/plain')
 
   return isReadable ? await response.text() : fallback
+}
+
+// Thrown when the backend answers 401 to a request that sent the token: the login expired or is no longer valid.
+// The page that catches it calls onSessionExpired, which logs the user out and opens the login page with a message.
+// A wrong password on the login page is a normal 401 too, but it is handled there and never uses this.
+export class SessionExpiredError extends Error {
+  constructor() {
+    super('Your session has expired. Please log in again.')
+  }
 }

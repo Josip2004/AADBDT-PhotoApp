@@ -81,9 +81,10 @@ interface PhotoSearchProps {
   refreshVersion: number
   onOpenPhoto: (photo: Photo) => void
   onEdited: () => void
+  onSessionExpired: () => void
 }
 
-function PhotoSearch({ token, refreshVersion, onOpenPhoto, onEdited }: PhotoSearchProps) {
+function PhotoSearch({ token, refreshVersion, onOpenPhoto, onEdited, onSessionExpired }: PhotoSearchProps) {
   const [filters, setFilters] = useState(emptyFilters)
   // The submitted search, so Next and Previous ignore unsubmitted changes in the form.
   const [searchRequest, setSearchRequest] = useState<SearchRequest | null>(null)
@@ -272,7 +273,7 @@ function PhotoSearch({ token, refreshVersion, onOpenPhoto, onEdited }: PhotoSear
 
           <div className="photo-list">
             {result.items.map((photo) => (
-              <PhotoCard key={photo.id} photo={photo} token={token} onOpen={onOpenPhoto} onEdited={onEdited} />
+              <PhotoCard key={photo.id} photo={photo} token={token} onOpen={onOpenPhoto} onEdited={onEdited} onSessionExpired={onSessionExpired} />
             ))}
           </div>
 

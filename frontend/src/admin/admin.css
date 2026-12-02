@@ -1,0 +1,398 @@
+/* Administration area. Uses the colours and shapes of App.css, so it looks like the rest of the app. */
+
+.admin-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.admin-tabs button {
+  padding: 10px 16px;
+  border: none;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.admin-tabs button:hover {
+  color: var(--accent);
+}
+
+.admin-tabs button.active {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+
+.admin-tabs button:focus-visible,
+.admin-page button:focus-visible,
+.admin-page input:focus-visible,
+.admin-page select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Filter and search forms */
+.admin-filter-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px 16px;
+  margin-bottom: 16px;
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+.admin-filter-form label,
+.admin-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 500;
+}
+
+.admin-filter-form input,
+.admin-filter-form select,
+.admin-form input,
+.admin-form select {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+}
+
+.admin-form-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+/* Buttons */
+.admin-page button {
+  font: inherit;
+}
+
+.admin-form button,
+.admin-confirm button,
+.admin-small-button,
+.admin-back-button {
+  padding: 8px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin-small-button,
+.admin-back-button,
+.admin-page .secondary-button {
+  background: var(--card);
+  color: var(--accent);
+}
+
+.admin-small-button:hover,
+.admin-back-button:hover,
+.admin-page .secondary-button:hover {
+  background: var(--accent-light);
+}
+
+.admin-form button:disabled,
+.admin-confirm button:disabled,
+.admin-small-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.admin-back-button {
+  margin-bottom: 16px;
+}
+
+.danger-button {
+  border-color: #b91c1c !important;
+  background: #b91c1c !important;
+  color: #ffffff !important;
+}
+
+.danger-outline {
+  border-color: #b91c1c;
+  color: #b91c1c;
+}
+
+.danger-outline:hover {
+  background: #fef2f2 !important;
+}
+
+.admin-link-button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* Tables. Wide tables scroll inside their box on small screens, never the whole page. */
+.admin-table-wrapper {
+  /* relative: the hidden "Actions" header text is positioned inside this box, so it cannot widen the page. */
+  position: relative;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+
+.admin-table th,
+.admin-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.admin-table th {
+  background: var(--background);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.admin-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* Below these widths the table scrolls inside its box instead of squeezing the text into narrow columns. */
+.admin-table {
+  min-width: 640px;
+}
+
+.activity-table {
+  min-width: 760px;
+}
+
+.admin-cell-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.admin-muted {
+  color: var(--text-muted);
+}
+
+.admin-code {
+  color: var(--text-muted);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+}
+
+.admin-break {
+  overflow-wrap: anywhere;
+}
+
+.role-badge {
+  align-self: flex-start;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--accent-light);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.result-ok {
+  color: #166534;
+  font-weight: 600;
+}
+
+.result-failed {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* User details */
+.admin-panel,
+.stat-card {
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+.admin-panel {
+  margin-bottom: 16px;
+}
+
+.admin-panel h3,
+.admin-statistics h3 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+
+.admin-facts,
+.stat-card dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 16px;
+  margin: 0;
+}
+
+.admin-facts dt,
+.stat-card dt {
+  color: var(--text-muted);
+}
+
+.admin-facts dd,
+.stat-card dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.admin-two-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+.admin-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.admin-form p,
+.admin-confirm p {
+  margin: 0;
+}
+
+.admin-form > button {
+  align-self: flex-start;
+}
+
+.admin-confirm {
+  padding: 12px;
+  border: 1px solid #fcd34d;
+  border-radius: 6px;
+  background: #fffbeb;
+}
+
+.admin-confirm p + p {
+  margin-top: 8px;
+}
+
+.admin-page .hint {
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+/* Statistics */
+.admin-statistics {
+  margin-top: 8px;
+}
+
+.stat-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.stat-card h4 {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+
+.stat-card dd {
+  text-align: right;
+}
+
+.usage {
+  margin-top: 14px;
+}
+
+.usage-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.usage-track {
+  height: 10px;
+  margin-top: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--background);
+}
+
+.usage-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.usage-fill.usage-full {
+  background: #b91c1c;
+}
+
+.usage-remaining {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.usage-remaining-full {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+/* Phones */
+@media (max-width: 600px) {
+  .admin-filter-form {
+    padding: 16px;
+  }
+
+  .admin-tabs button {
+    padding: 10px 12px;
+  }
+
+  .admin-table th,
+  .admin-table td {
+    padding: 8px;
+  }
+}

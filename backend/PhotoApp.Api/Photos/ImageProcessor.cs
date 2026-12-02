@@ -74,43 +74,20 @@ public class ImageProcessor
     {
         try
         {
-            using var image = new MagickImage();
-
-            // A damaged JPG is only reported as a warning, and the library would otherwise accept it.
-            var isCorrupted = false;
-            image.Warning += (_, warning) => isCorrupted |= warning.Exception is MagickCorruptImageWarningException;
-
-            await image.ReadAsync(input, CreateReadSettings(inputFormat));
-
-            if (isCorrupted)
-            {
-                throw new InvalidImageException(InvalidImageMessage);
-            }
+            using var image = await ReadImageAsync(input, inputFormat);
 
             // Apply the camera rotation, then remove metadata, which can contain GPS positions.
             image.AutoOrient();
             image.Strip();
 
-            var (width, height) = CalculateSize((int)image.Width, (int)image.Height, maxWidth, maxHeight);
+            new ResizeFilter(maxWidth, maxHeight).Apply(image);
 
-            if (width != image.Width || height != image.Height)
-            {
-                image.Resize(new MagickGeometry((uint)width, (uint)height) { IgnoreAspectRatio = true });
-            }
-
-            // JPG and BMP files are saved without transparency, so transparent areas become white.
-            if (outputFormat != "PNG")
-            {
-                image.BackgroundColor = MagickColors.White;
-                image.Alpha(AlphaAction.Remove);
-            }
-
-            image.Quality = 90;
+            PrepareForFormat(image, outputFormat);
 
             await using var output = new FileStream(outputPath, FileMode.CreateNew, FileAccess.Write);
             await image.WriteAsync(output, ToMagickFormat(outputFormat));
 
-            return (width, height);
+            return ((int)image.Width, (int)image.Height);
         }
         catch (MagickException)
         {
@@ -122,6 +99,68 @@ public class ImageProcessor
     public async Task SaveThumbnailAsync(Stream input, string inputFormat, string outputPath)
     {
         await SaveAsync(input, inputFormat, outputPath, ThumbnailFormat, ThumbnailMaxSideLength, ThumbnailMaxSideLength);
+    }
+
+    // Makes a changed copy of a stored image for downloading. The stored file is only read, never written.
+    // The filter chain decides what changes (resize, sepia, blur). Returns the encoded image bytes.
+    public async Task<byte[]> ProcessAsync(Stream input, string inputFormat, string outputFormat, IImageFilter filter)
+    {
+        try
+        {
+            using var image = await ReadImageAsync(input, inputFormat);
+
+            filter.Apply(image);
+            image.Strip();
+            PrepareForFormat(image, outputFormat);
+
+            using var output = new MemoryStream();
+            await image.WriteAsync(output, ToMagickFormat(outputFormat));
+
+            return output.ToArray();
+        }
+        catch (MagickException)
+        {
+            throw new InvalidImageException(InvalidImageMessage);
+        }
+    }
+
+    // Reads only the named format. Throws InvalidImageException for damaged images.
+    private static async Task<MagickImage> ReadImageAsync(Stream input, string format)
+    {
+        var image = new MagickImage();
+
+        try
+        {
+            // A damaged JPG is only reported as a warning, and the library would otherwise accept it.
+            var isCorrupted = false;
+            image.Warning += (_, warning) => isCorrupted |= warning.Exception is MagickCorruptImageWarningException;
+
+            await image.ReadAsync(input, CreateReadSettings(format));
+
+            if (isCorrupted)
+            {
+                throw new InvalidImageException(InvalidImageMessage);
+            }
+
+            return image;
+        }
+        catch
+        {
+            image.Dispose();
+            throw;
+        }
+    }
+
+    private static void PrepareForFormat(MagickImage image, string outputFormat)
+    {
+        // JPG and BMP files are saved without transparency, so transparent areas become white.
+        if (outputFormat != "PNG")
+        {
+            image.BackgroundColor = MagickColors.White;
+            image.Alpha(AlphaAction.Remove);
+        }
+
+        image.Quality = 90;
     }
 
     private static async Task<string> DetectFormatAsync(Stream stream)
@@ -162,23 +201,5 @@ public class ImageProcessor
             "PNG" => MagickFormat.Png,
             _ => MagickFormat.Bmp3
         };
-    }
-
-    // Keeps the aspect ratio and never makes the image larger.
-    private static (int Width, int Height) CalculateSize(int width, int height, int? maxWidth, int? maxHeight)
-    {
-        var scale = 1.0;
-
-        if (maxWidth is not null)
-        {
-            scale = Math.Min(scale, (double)maxWidth / width);
-        }
-
-        if (maxHeight is not null)
-        {
-            scale = Math.Min(scale, (double)maxHeight / height);
-        }
-
-        return (Math.Max(1, (int)Math.Round(width * scale)), Math.Max(1, (int)Math.Round(height * scale)));
     }
 }

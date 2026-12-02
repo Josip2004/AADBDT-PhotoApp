@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using PhotoApp.Api.Activity;
+using PhotoApp.Api.Admin;
 using PhotoApp.Api.Commands;
 using PhotoApp.Api.Data;
 using PhotoApp.Api.Models;
@@ -15,7 +17,9 @@ if (builder.Environment.IsDevelopment())
     EnvFileLoader.Load(builder.Environment.ContentRootPath);
 }
 
-var connectionString =
+// Optional override, for example ConnectionStrings__PhotoApp in tests that use a disposable database.
+// When it is not set, the normal local database from .env is used, exactly as before.
+var connectionString = builder.Configuration.GetConnectionString("PhotoApp") ??
     $"Host=localhost;Port=5434;" +
     $"Database={Environment.GetEnvironmentVariable("POSTGRES_DB")};" +
     $"Username={Environment.GetEnvironmentVariable("POSTGRES_USER")};" +
@@ -52,8 +56,27 @@ builder.Services.AddScoped<PhotoUploadService>();
 builder.Services.AddScoped<HashtagService>();
 builder.Services.AddScoped<PhotoQueryService>();
 builder.Services.AddScoped<PhotoEditService>();
+builder.Services.AddScoped<PhotoDownloadService>();
 builder.Services.AddSingleton<ImageProcessor>();
 builder.Services.AddSingleton<PhotoStorage>();
+// The same PhotoStorage object, but download code only sees its read-only part.
+builder.Services.AddSingleton<IPhotoFileReader>(services => services.GetRequiredService<PhotoStorage>());
+// The same object again, but photo deletion only sees the part that deletes files.
+builder.Services.AddSingleton<IPhotoFileDeleter>(services => services.GetRequiredService<PhotoStorage>());
+
+// Administrator features: read-only queries, and the Command pattern for changes.
+builder.Services.AddScoped<AdminUserQueryService>();
+builder.Services.AddScoped<AdminPhotoQueryService>();
+builder.Services.AddScoped<AdminCommandFactory>();
+builder.Services.AddScoped<AdminCommandInvoker>();
+builder.Services.AddScoped<AdminActivityQueryService>();
+builder.Services.AddScoped<AdminUserStatisticsService>();
+
+// Observer pattern: these are the observers of the activity publisher.
+// Registering one more IActivityObserver here is all it takes to add another observer.
+builder.Services.AddScoped<IActivityObserver, DatabaseActivityObserver>();
+builder.Services.AddScoped<IActivityObserver, ApplicationLogObserver>();
+builder.Services.AddScoped<ActivityPublisher>();
 
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
@@ -64,7 +87,9 @@ builder.Services.AddCors(options =>
     {
         policy.WithOrigins(frontendOrigin)
               .AllowAnyHeader()
-              .AllowAnyMethod();
+              .AllowAnyMethod()
+              // Lets the React app read the download file name sent by the API.
+              .WithExposedHeaders("Content-Disposition");
     });
 });
 
@@ -95,6 +120,21 @@ if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
+
+// Records one activity per logged request. It is first, so it also sees 401, 403 and 500 responses.
+app.UseMiddleware<ActivityMiddleware>();
+
+// Unexpected errors: ASP.NET Core logs the exception once, and the client only gets a short message.
+// This runs in Development too, so stack traces, SQL errors and file paths are never sent.
+// The middleware itself skips requests the client cancelled and responses that have already started.
+app.UseExceptionHandler(new ExceptionHandlerOptions
+{
+    ExceptionHandler = async context =>
+    {
+        context.Response.ContentType = "text/plain; charset=utf-8";
+        await context.Response.WriteAsync("An unexpected error occurred. Please try again.");
+    }
+});
 
 app.UseHttpsRedirection();
 

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using PhotoApp.Api.Activity;
 using PhotoApp.Api.DTOs;
 using PhotoApp.Api.Models;
 using PhotoApp.Api.Subscription;
@@ -26,6 +27,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("register")]
+    [LogActivity(ActivityActions.AuthRegister)]
     public async Task<IActionResult> Register(RegisterRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
@@ -51,15 +53,22 @@ public class AuthController : ControllerBase
 
         if (!result.Succeeded)
         {
+            // Only the Identity error codes, like DuplicateUserName or PasswordTooShort. Never the email or password.
+            ActivityContext.SetDetails(HttpContext, "Rejected: " + string.Join(", ", result.Errors.Select(error => error.Code)));
             return BadRequest(result.Errors.Select(error => error.Description));
         }
 
         await _userManager.AddToRoleAsync(user, "User");
 
+        // The visitor is still anonymous. The new account is the target of the action.
+        ActivityContext.SetTarget(HttpContext, ActivityTargets.User, user.Id);
+        ActivityContext.SetDetails(HttpContext, $"Package {package}");
+
         return Created($"/api/auth/users/{user.Id}", new { id = user.Id, email = user.Email });
     }
 
     [HttpPost("login")]
+    [LogActivity(ActivityActions.AuthLogin)]
     public async Task<IActionResult> Login(LoginRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
@@ -73,13 +82,24 @@ public class AuthController : ControllerBase
 
         if (!result.Succeeded)
         {
+            // Logged as a failed anonymous login. The typed email and password are not saved.
             return Unauthorized();
+        }
+
+        // The password check proved who the user is, so the login is saved as their action.
+        var user = await _userManager.FindByNameAsync(request.Email);
+
+        if (user is not null)
+        {
+            var isAdmin = await _userManager.IsInRoleAsync(user, ActorRoles.Admin);
+            ActivityContext.SetActor(HttpContext, user.Id, isAdmin ? ActorRoles.Admin : ActorRoles.User);
         }
 
         return new EmptyResult();
     }
 
     [HttpGet("me")]
+    [LogActivity(ActivityActions.AuthMe)]
     [Authorize]
     public async Task<IActionResult> Me()
     {

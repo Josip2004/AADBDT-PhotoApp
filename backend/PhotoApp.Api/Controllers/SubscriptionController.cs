@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using PhotoApp.Api.Activity;
 using PhotoApp.Api.DTOs;
 using PhotoApp.Api.Models;
 using PhotoApp.Api.Subscription;
@@ -22,6 +23,7 @@ public class SubscriptionController : ControllerBase
     }
 
     [HttpGet]
+    [LogActivity(ActivityActions.SubscriptionView)]
     public async Task<IActionResult> GetSubscription()
     {
         var userId = _userManager.GetUserId(User);
@@ -42,6 +44,7 @@ public class SubscriptionController : ControllerBase
     }
 
     [HttpPost("change")]
+    [LogActivity(ActivityActions.SubscriptionChangeRequest)]
     public async Task<IActionResult> ChangePackage(ChangePackageRequest request)
     {
         var userId = _userManager.GetUserId(User);
@@ -55,9 +58,13 @@ public class SubscriptionController : ControllerBase
 
         if (error is not null)
         {
+            ActivityContext.SetDetails(HttpContext, error);
             return BadRequest(error);
         }
 
-        return Ok(await _subscriptionService.GetSubscriptionAsync(userId));
+        var subscription = await _subscriptionService.GetSubscriptionAsync(userId);
+        ActivityContext.SetDetails(HttpContext, $"Requested {request.Package} from {subscription?.PendingPackageEffectiveAtUtc:yyyy-MM-dd} (UTC)");
+
+        return Ok(subscription);
     }
 }
