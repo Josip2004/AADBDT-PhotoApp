@@ -9,6 +9,12 @@ import { API, IMAGES, UPLOADS, sql, outputPath } from './lib/env.mjs'
 import { REPO } from './lib/safety.mjs'
 
 const fail = reason => { console.error(`REFUSED: ${reason}`); process.exit(2) }
+
+// External sign-in must be disabled, so no test can ever send a request to Google or GitHub.
+const providersResponse = await fetch(`${API}/api/auth/external/providers`).catch(() => null)
+const providers = providersResponse?.ok ? await providersResponse.json().catch(() => null) : null
+if (!Array.isArray(providers) || providers.length !== 0) fail(`external sign-in providers must be disabled in tests, got ${JSON.stringify(providers)}`)
+console.log('PASS  external sign-in is disabled: the API lists no providers')
 const marker = 'apicheck' + crypto.randomBytes(4).toString('hex')
 const sentinelName = `sentinel-${marker}.png`
 const sentinel = outputPath(UPLOADS, sentinelName)

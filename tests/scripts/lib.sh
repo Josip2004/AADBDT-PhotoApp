@@ -104,13 +104,19 @@ api_is_stopped() { [[ ! -f "$(api_pid_file)" ]] && ! port_listening "$API_PORT";
 
 # $1 = uploads folder, $2 = log file (both inside the run folder)
 start_api() {
-  local uploads_u log_u
+  local uploads_u log_u temp_u
   uploads_u=$(inside_output "$1"); log_u=$(inside_output "$2")
+  # Step 9B.2: temporary files of uploads go to the suite's own "-temp" folder next to its uploads folder (created by
+  # prepare), never to the uploads folder itself and never to the system temp folder.
+  temp_u=$(inside_output "${uploads_u}-temp"); [[ -d "$temp_u" ]] || die "upload temp folder $temp_u does not exist"
   api_is_stopped || die "port $API_PORT is busy or an API pid file exists"
   verify_target
   # The connection string is the disposable database. POSTGRES_* are set to values that cannot work, so the
   # API's .env fallback (it only fills variables that are not set yet) can never reach the real database.
-  ConnectionStrings__PhotoApp="$TEST_CS" PhotoStorage__RootPath="$(win "$uploads_u")" ASPNETCORE_ENVIRONMENT=Development \
+  # Storage__Provider=Local (Step 9B.3): the test API always selects local storage explicitly; run-tests.sh checks its log.
+  # ExternalAuth__Enabled=false: Google and GitHub are never registered in tests, even if user secrets exist
+  # on this machine, so no request can ever go to a real provider. check-api-target.mjs verifies it.
+  ConnectionStrings__PhotoApp="$TEST_CS" PhotoStorage__RootPath="$(win "$uploads_u")" PhotoUpload__TempPath="$(win "$temp_u")" Storage__Provider=Local ASPNETCORE_ENVIRONMENT=Development     ExternalAuth__Enabled=false \
     POSTGRES_DB=guard_not_real POSTGRES_USER=guard_not_real POSTGRES_PASSWORD=guard_not_real \
     powershell -NoProfile -Command "\$p = Start-Process -FilePath dotnet -ArgumentList @('$(win "$OUTPUT_U/api-build/PhotoApp.Api.dll")','--urls','http://localhost:$API_PORT') -WorkingDirectory '$(win "$(dirname "$log_u")")' -RedirectStandardOutput '$(win "$log_u")' -RedirectStandardError '$(win "$log_u").err' -WindowStyle Hidden -PassThru; Set-Content -LiteralPath '$(win "$(api_pid_file)")' -Value \$p.Id -Encoding ascii" \
     </dev/null >/dev/null 2>&1
@@ -142,13 +148,27 @@ stop_api() {
 # ---------------- fresh database for one suite ----------------
 IMAGES_U="$REPO_U/tests/fixtures/images"
 
+# HARNESS_FILE selects the harness (default activation-tests.cs; external-login-tests.cs for Step 9A.3).
+# Both files contain the same guard, so both refuse anything but the recorded disposable database.
 run_harness() {   # $1 = uploads folder; other arguments go to the harness
   local uploads_u="$1"; shift
   ( cd -- "$REPO_U/tests/harness" && \
     HARNESS_CS="$TEST_CS" HARNESS_UPLOADS="$(win "$uploads_u")" HARNESS_IMAGE="$(win "$IMAGES_U/patches.png")" \
     TEST_EXPECTED_SYSID="$DB_SYSID" TEST_OUTPUT_DIR="$(win "$OUTPUT_U")" PHOTOAPP_REAL_SYSID="$PHOTOAPP_REAL_SYSID" \
     POSTGRES_DB=guard_not_real POSTGRES_USER=guard_not_real POSTGRES_PASSWORD=guard_not_real \
-    dotnet run --file activation-tests.cs -- "$@" )
+    dotnet run --file "${HARNESS_FILE:-activation-tests.cs}" -- "$@" )
+}
+
+# Step 9A authentication setup checks. They build the API's real authentication configuration in memory with
+# fake provider credentials and a blocking HTTP handler; they use no database, no files and no network.
+# Step 9B.3: storage configuration and Factory Method checks. No database; files only inside $1 (a new, empty folder
+# inside tests/output). It also starts tests/output/api-build with wrong storage settings (see the harness header).
+run_storage_config_harness() {   # $1 = work folder
+  local work_u; work_u=$(inside_output "$1")
+  ( cd -- "$REPO_U/tests/harness" &&     TEST_OUTPUT_DIR="$(win "$OUTPUT_U")" HARNESS_WORK="$(win "$work_u")"     POSTGRES_DB=guard_not_real POSTGRES_USER=guard_not_real POSTGRES_PASSWORD=guard_not_real     dotnet run --file storage-config-tests.cs )
+}
+run_auth_harness() {
+  ( cd -- "$REPO_U/tests/harness" &&     POSTGRES_DB=guard_not_real POSTGRES_USER=guard_not_real POSTGRES_PASSWORD=guard_not_real     dotnet run --file auth-infrastructure-tests.cs )
 }
 
 # Fresh database: drop and recreate photoapp_regression_test in the recorded container, apply the migrations
@@ -156,8 +176,9 @@ run_harness() {   # $1 = uploads folder; other arguments go to the harness
 prepare() {
   local name="$1"
   SUITE_DIR_U=$(inside_output "$RUN_DIR_U/suite-$name"); UPLOADS_U=$(inside_output "$RUN_DIR_U/uploads-$name")
-  [[ ! -e "$SUITE_DIR_U" && ! -e "$UPLOADS_U" ]] || die "folders for suite $name already exist in this run; start a new run"
-  mkdir -- "$SUITE_DIR_U" "$UPLOADS_U"
+  UPLOAD_TEMP_U=$(inside_output "$RUN_DIR_U/uploads-$name-temp")   # temporary files of uploads (Step 9B.2)
+  [[ ! -e "$SUITE_DIR_U" && ! -e "$UPLOADS_U" && ! -e "$UPLOAD_TEMP_U" ]] || die "folders for suite $name already exist in this run; start a new run"
+  mkdir -- "$SUITE_DIR_U" "$UPLOADS_U" "$UPLOAD_TEMP_U"
   verify_target
   api_is_stopped || die "a test API is still running"
   local conns; conns=$(psql_guarded postgres "SELECT count(*) FROM pg_stat_activity WHERE datname='$DB_NAME'")
@@ -184,4 +205,95 @@ prepare() {
 
 node_suite() {   # $1 = suite name, $2 = script
   TEST_SUITE="$1" PHOTOAPP_REAL_SYSID="$PHOTOAPP_REAL_SYSID" node "$(win "$REPO_U/tests/e2e/$2")"
+}
+
+# ---------------- Step 9B.4: the disposable S3-compatible test service (s3-env.sh) ----------------
+# Fixed on purpose, not configurable. The harnesses check the same values again.
+readonly S3_HOST=127.0.0.1
+readonly S3_PORT=5436
+readonly S3_CONTAINER=photoapp-regression-s3
+readonly S3_BUCKET=photoapp-regression-test
+readonly S3_ENDPOINT="http://$S3_HOST:$S3_PORT"
+readonly S3_NETWORK=photoapp-regression-s3-net       # created per run: bridge, IP masquerading disabled
+# The exact image, pinned by digest. Empty until a specific image is approved: s3-env.sh setup refuses to run without it.
+readonly S3_IMAGE="cgr.dev/chainguard/minio@sha256:33c0bd052ced5ed23feb802e08c43dc241129ceeccec4182be87fdfb7cccfcf7"
+S3_FILE_U="$OUTPUT_U/current-s3.env"
+
+s3_value() {   # $1 = key. Reads KEY='value' lines of the S3 record; the file is never executed.
+  local line; line=$(grep -E "^$1='[^']*'\$" -- "$S3_FILE_U" | tail -1 || true)
+  [[ -n "$line" ]] || die "S3 record has no valid $1"
+  line="${line#*=\'}"; printf '%s\n' "${line%\'}"
+}
+
+# The S3 record belongs to the active run (current-run.env) and names only the fixed test values.
+load_s3() {
+  load_run
+  S3_FILE_U=$(inside_output "$S3_FILE_U")
+  [[ -f "$S3_FILE_U" ]] || die "no S3 record; run tests/scripts/s3-env.sh setup first"
+  [[ "$(s3_value RUN_DIR)" == "$RUN_DIR" ]] || die "the S3 record belongs to another run"
+  [[ "$(s3_value S3_ENDPOINT)" == "$S3_ENDPOINT" && "$(s3_value S3_BUCKET)" == "$S3_BUCKET" && "$(s3_value S3_CONTAINER)" == "$S3_CONTAINER" ]] || die "the S3 record names another endpoint, bucket or container"
+  S3_CONTAINER_ID=$(s3_value S3_CONTAINER_ID); [[ "$S3_CONTAINER_ID" =~ ^[0-9a-f]{64}$ ]] || die "invalid recorded S3 container id"
+  S3_IMAGE_RECORDED=$(s3_value S3_IMAGE); [[ -n "$S3_IMAGE" && "$S3_IMAGE_RECORDED" == "$S3_IMAGE" ]] || die "the recorded S3 image is not the approved image"
+  S3_ACCESS_KEY=$(s3_value S3_ACCESS_KEY); [[ "$S3_ACCESS_KEY" =~ ^photoapp-test-[0-9a-f]{16}$ ]] || die "invalid synthetic S3 access key"
+  S3_SECRET_KEY=$(s3_value S3_SECRET_KEY); [[ "$S3_SECRET_KEY" =~ ^[0-9a-f]{40}$ ]] || die "invalid synthetic S3 secret"
+  S3_NETWORK_ID=$(s3_value S3_NETWORK_ID); [[ "$S3_NETWORK_ID" =~ ^[0-9a-f]{64}$ ]] || die "invalid recorded S3 network id"
+}
+
+# The recorded network: exact id, name, bridge driver, IP masquerading disabled, and labelled with this run.
+verify_s3_network() {
+  local info; info=$(docker network inspect -f '{{.Id}}|{{.Name}}|{{.Driver}}|{{index .Options "com.docker.network.bridge.enable_ip_masquerade"}}|{{index .Labels "photoapp.test-run"}}' "$S3_NETWORK" 2>/dev/null) || die "network $S3_NETWORK not found"
+  local id name driver masquerade run; IFS='|' read -r id name driver masquerade run <<<"$info"
+  [[ "$id" == "$S3_NETWORK_ID" && "$name" == "$S3_NETWORK" && "$driver" == bridge && "$masquerade" == false && "$run" == "$RUN_DIR" ]] \
+    || die "S3 network id, name, driver, masquerading or run label mismatch"
+}
+
+# Live checks of the S3 container: full id, name, image, and exactly one port binding, to 127.0.0.1:5436.
+verify_s3() {
+  load_s3
+  local info; info=$(docker inspect -f '{{.Id}}|{{.Name}}|{{.Config.Image}}|{{.State.Running}}' "$S3_CONTAINER" 2>/dev/null) || die "container $S3_CONTAINER not found"
+  local id name image running; IFS='|' read -r id name image running <<<"$info"
+  [[ "$id" == "$S3_CONTAINER_ID" ]] || die "S3 container id differs from the container recorded for this run"
+  [[ "$name" == "/$S3_CONTAINER" && "$image" == "$S3_IMAGE" && "$running" == true ]] || die "S3 container name, image or state mismatch"
+  local bindings; bindings=$(docker inspect -f '{{range $p, $c := .NetworkSettings.Ports}}{{range $c}}{{$p}}={{.HostIp}}:{{.HostPort}} {{end}}{{end}}' "$S3_CONTAINER_ID")
+  [[ "$(echo $bindings)" == "9000/tcp=$S3_HOST:$S3_PORT" ]] || die "S3 container port bindings are '$bindings', expected only 9000/tcp=$S3_HOST:$S3_PORT"
+  # Isolation: only the recorded network, DNS 127.0.0.1, user 65532, not privileged, all capabilities dropped, no new privileges, no host
+  # directory mounts (only the anonymous volume), console switched off.
+  verify_s3_network
+  local hc; hc=$(docker inspect -f '{{.HostConfig.NetworkMode}}|{{.HostConfig.Privileged}}|{{json .HostConfig.CapDrop}}|{{json .HostConfig.SecurityOpt}}|{{json .HostConfig.Binds}}|{{range .Mounts}}{{.Type}}:{{.Destination}} {{end}}|{{len .NetworkSettings.Networks}}|{{json .HostConfig.Dns}}|{{.Config.User}}' "$S3_CONTAINER_ID")
+  [[ "$hc" == "$S3_NETWORK|false|[\"ALL\"]|[\"no-new-privileges\"]|null|volume:/data |1|[\"127.0.0.1\"]|65532"      || "$hc" == "$S3_NETWORK|false|[\"ALL\"]|[\"no-new-privileges\"]|[]|volume:/data |1|[\"127.0.0.1\"]|65532" ]] || die "S3 container isolation settings differ from the expected ones: $hc"
+  local envs; envs=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$S3_CONTAINER_ID")   # checked, never printed
+  grep -qx 'MINIO_BROWSER=off' <<<"$envs" || die "the S3 console is not switched off"
+}
+
+# Runs a .NET harness with the S3 test target and no AWS configuration of this computer. $1 = harness file, $2 = work folder.
+run_s3_tool() {
+  local file="$1" work_u; work_u=$(inside_output "$2"); shift 2
+  ( for v in $(compgen -e | grep -iE '^(AWS_|HTTP_PROXY$|HTTPS_PROXY$|ALL_PROXY$|NO_PROXY$)' || true); do unset "$v"; done   # no AWS settings, no proxy
+    cd -- "$REPO_U/tests/harness" && \
+    S3_TEST_ENDPOINT="$S3_ENDPOINT" S3_TEST_BUCKET="$S3_BUCKET" S3_TEST_ACCESS_KEY="$S3_ACCESS_KEY" S3_TEST_SECRET_KEY="$S3_SECRET_KEY" S3_TEST_RUN_ID="$RUN_DIR" \
+    HARNESS_WORK="$(win "$work_u")" TEST_OUTPUT_DIR="$(win "$OUTPUT_U")" AWS_EC2_METADATA_DISABLED=true \
+    POSTGRES_DB=guard_not_real POSTGRES_USER=guard_not_real POSTGRES_PASSWORD=guard_not_real \
+    dotnet run --file "$file" -- "$@" )
+}
+
+# S3 suites without any service: configuration (s3-config-tests.cs) and the contract with a fake client.
+run_s3_offline() {   # $1 = harness file, $2 = work folder (new and empty), other arguments go to the harness
+  local file="$1" work_u; work_u=$(inside_output "$2"); shift 2
+  ( for v in $(compgen -e | grep -iE '^(AWS_|HTTP_PROXY$|HTTPS_PROXY$|ALL_PROXY$|NO_PROXY$)' || true); do unset "$v"; done   # no AWS settings, no proxy
+    cd -- "$REPO_U/tests/harness" && \
+    HARNESS_WORK="$(win "$work_u")" TEST_OUTPUT_DIR="$(win "$OUTPUT_U")" AWS_EC2_METADATA_DISABLED=true \
+    POSTGRES_DB=guard_not_real POSTGRES_USER=guard_not_real POSTGRES_PASSWORD=guard_not_real \
+    dotnet run --file "$file" -- "$@" )
+}
+
+# The S3-backed API suite: the disposable database (fresh, from prepare) AND the S3 test service.
+run_s3_api_harness() {   # $1 = work folder
+  local work_u; work_u=$(inside_output "$1")
+  ( for v in $(compgen -e | grep -iE '^(AWS_|HTTP_PROXY$|HTTPS_PROXY$|ALL_PROXY$|NO_PROXY$)' || true); do unset "$v"; done   # no AWS settings, no proxy
+    cd -- "$REPO_U/tests/harness" && \
+    HARNESS_CS="$TEST_CS" TEST_EXPECTED_SYSID="$DB_SYSID" PHOTOAPP_REAL_SYSID="$PHOTOAPP_REAL_SYSID" HARNESS_IMAGES="$(win "$IMAGES_U")" \
+    S3_TEST_ENDPOINT="$S3_ENDPOINT" S3_TEST_BUCKET="$S3_BUCKET" S3_TEST_ACCESS_KEY="$S3_ACCESS_KEY" S3_TEST_SECRET_KEY="$S3_SECRET_KEY" S3_TEST_RUN_ID="$RUN_DIR" \
+    HARNESS_WORK="$(win "$work_u")" TEST_OUTPUT_DIR="$(win "$OUTPUT_U")" AWS_EC2_METADATA_DISABLED=true \
+    POSTGRES_DB=guard_not_real POSTGRES_USER=guard_not_real POSTGRES_PASSWORD=guard_not_real \
+    dotnet run --file s3-api-tests.cs )
 }

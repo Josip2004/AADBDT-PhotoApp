@@ -87,6 +87,12 @@ check('the API connection string is the disposable database with the test login'
 check('POSTGRES_* are set to values that cannot work, so the .env fallback is never used',
   ['POSTGRES_DB', 'POSTGRES_USER', 'POSTGRES_PASSWORD'].every(k => apiEnv[k] === 'guard_not_real'))
 check('the API storage root is inside tests/output', apiEnv.PhotoStorage__RootPath.startsWith(OUTPUT + path.sep))
+// Step 9B.2: temporary upload files go to the suite's own folder inside tests/output, never into the storage root.
+check('the API upload temp folder is inside tests/output and is not the storage root or inside it',
+  apiEnv.PhotoUpload__TempPath.startsWith(OUTPUT + path.sep) && apiEnv.PhotoUpload__TempPath !== apiEnv.PhotoStorage__RootPath &&
+  !apiEnv.PhotoUpload__TempPath.startsWith(apiEnv.PhotoStorage__RootPath + path.sep))
+check('the API process selects local storage explicitly (Storage__Provider=Local)', apiEnv.Storage__Provider === 'Local')
+check('external sign-in is disabled for the API process (no Google or GitHub requests)', apiEnv.ExternalAuth__Enabled === 'false')
 refused('an API storage root outside tests/output is refused', () => apiEnvironment(good, path.join(REPO, 'backend', 'PhotoApp.Api', 'uploads')), /outside/)
 
 // =====================================================================================
@@ -132,7 +138,7 @@ const harnessEnv = {
   TEST_EXPECTED_SYSID: good.sysid, TEST_OUTPUT_DIR: OUTPUT,
   POSTGRES_DB: 'guard_not_real', POSTGRES_USER: 'guard_not_real', POSTGRES_PASSWORD: 'guard_not_real',
 }
-const harness = env => spawnSync('dotnet', ['run', '--file', 'activation-tests.cs', '--', '--migrate-only'], { encoding: 'utf8', cwd: path.join(REPO, 'tests', 'harness'), env })
+const harness = (env, file = 'activation-tests.cs') => spawnSync('dotnet', ['run', '--file', file, '--', '--migrate-only'], { encoding: 'utf8', cwd: path.join(REPO, 'tests', 'harness'), env })
 const harnessCases = [
   ['a missing connection string', { HARNESS_CS: '' }, /HARNESS_CS is missing/],
   ['port 5434', { HARNESS_CS: harnessEnv.HARNESS_CS.replace('5435', '5434') }, /port must be exactly 5435/],
@@ -148,6 +154,26 @@ const tablesBefore = guardedPsql(good, `SELECT count(*) FROM pg_tables WHERE sch
 for (const [label, changes, reason] of harnessCases) {
   r = harness({ ...harnessEnv, ...changes })
   check(`harness refuses ${label} (exit 2, nothing migrated)`, r.status === 2 && reason.test(r.stdout), `${r.status} ${(r.stdout + r.stderr).trim().slice(-200)}`)
+}
+// Step 9A.3: the external-login harness has its own copy of the guard; it must refuse exactly the same cases.
+for (const [label, changes, reason] of harnessCases) {
+  r = harness({ ...harnessEnv, ...changes }, 'external-login-tests.cs')
+  check(`external-login harness refuses ${label} (exit 2, nothing written)`, r.status === 2 && reason.test(r.stdout), `${r.status} ${(r.stdout + r.stderr).trim().slice(-200)}`)
+}
+// Step 9B.2: the storage harness has its own copy of the guard too; it must refuse exactly the same cases.
+for (const [label, changes, reason] of harnessCases) {
+  r = harness({ ...harnessEnv, ...changes }, 'storage-tests.cs')
+  check(`storage harness refuses ${label} (exit 2, nothing written)`, r.status === 2 && reason.test(r.stdout), `${r.status} ${(r.stdout + r.stderr).trim().slice(-200)}`)
+}
+// Step 9B.3: the storage configuration harness has no database; its guard is about its work folder.
+const configHarnessEnv = { ...process.env, TEST_OUTPUT_DIR: OUTPUT, POSTGRES_DB: 'guard_not_real', POSTGRES_USER: 'guard_not_real', POSTGRES_PASSWORD: 'guard_not_real' }
+for (const [label, changes, reason] of [
+  ['a missing work folder setting', { HARNESS_WORK: '' }, /HARNESS_WORK is missing/],
+  ['a work folder outside tests/output', { HARNESS_WORK: path.join(REPO, 'backend', 'PhotoApp.Api', 'uploads') }, /outside/],
+  ['a work folder junction pointing outside', { HARNESS_WORK: junction }, /link or junction/],
+]) {
+  r = harness({ ...configHarnessEnv, ...changes }, 'storage-config-tests.cs')
+  check(`storage configuration harness refuses ${label} (exit 2, nothing written)`, r.status === 2 && reason.test(r.stdout), `${r.status} ${(r.stdout + r.stderr).trim().slice(-200)}`)
 }
 check('the refused harness runs changed no tables', guardedPsql(good, `SELECT count(*) FROM pg_tables WHERE schemaname = 'public'`) === tablesBefore)
 

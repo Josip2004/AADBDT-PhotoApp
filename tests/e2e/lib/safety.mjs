@@ -106,9 +106,15 @@ export function apiEnvironment(cfg, uploadsDir) {
     ASPNETCORE_ENVIRONMENT: 'Development',
     ConnectionStrings__PhotoApp: connectionString(cfg),
     PhotoStorage__RootPath: resolveInside(OUTPUT, uploadsDir),
+    // Temporary files of uploads (Step 9B.2): the suite's own folder next to its uploads folder, inside tests/output.
+    PhotoUpload__TempPath: resolveInside(OUTPUT, `${uploadsDir}-temp`),
+    // Step 9B.3: local storage is selected explicitly, never inherited from the environment.
+    Storage__Provider: 'Local',
     POSTGRES_DB: 'guard_not_real',
     POSTGRES_USER: 'guard_not_real',
     POSTGRES_PASSWORD: 'guard_not_real',
+    // Google and GitHub sign-in are never registered in tests (no requests to real providers).
+    ExternalAuth__Enabled: 'false',
   }
 }
 

@@ -45,6 +45,7 @@ case "${1:-}" in
   teardown)
     verify_target
     api_is_stopped || die "the test API is still running; it must be stopped first"
+    [[ ! -e "$S3_FILE_U" ]] || die "the S3 test service of this run is still recorded; run s3-env.sh teardown first"
     docker stop "$CONTAINER_ID" >/dev/null
     echo "disposable container ${CONTAINER_ID:0:12} stopped and removed"
     mv -- "$RUN_FILE_U" "$RUN_DIR_U/run.env"
