@@ -21,6 +21,7 @@ public class PhotosController : ControllerBase
     private readonly IPhotoFileReader _fileReader;
     private readonly PhotoQueryService _photoQueryService;
     private readonly PhotoEditService _photoEditService;
+    private readonly PhotoDeleteService _photoDeleteService;
     private readonly PhotoDownloadService _photoDownloadService;
     private readonly ILogger<PhotosController> _logger;
 
@@ -31,6 +32,7 @@ public class PhotosController : ControllerBase
         IPhotoFileReader fileReader,
         PhotoQueryService photoQueryService,
         PhotoEditService photoEditService,
+        PhotoDeleteService photoDeleteService,
         PhotoDownloadService photoDownloadService,
         ILogger<PhotosController> logger)
     {
@@ -40,6 +42,7 @@ public class PhotosController : ControllerBase
         _fileReader = fileReader;
         _photoQueryService = photoQueryService;
         _photoEditService = photoEditService;
+        _photoDeleteService = photoDeleteService;
         _photoDownloadService = photoDownloadService;
         _logger = logger;
     }
@@ -138,6 +141,32 @@ public class PhotosController : ControllerBase
         }
 
         return Ok(await _photoQueryService.GetByIdAsync(id, userId));
+    }
+
+    // The owner deletes their own photo. Who the owner is comes from the database (Photo.OwnerId) and who the user
+    // is comes from the login token, never from the request. Administrators delete other users' photos through
+    // DELETE /api/admin/photos/{id}; both use PhotoDeleteService, so the deletion rules are the same.
+    [HttpDelete("{id:int}")]
+    [LogActivity(ActivityActions.PhotoDelete, ActivityTargets.Photo)]
+    [Authorize]
+    public async Task<IActionResult> DeletePhoto(int id)
+    {
+        var userId = _userManager.GetUserId(User);
+
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
+        var result = await _photoDeleteService.DeleteAsync(id, userId);
+
+        if (result.Error is not null)
+        {
+            ActivityContext.SetDetails(HttpContext, result.Error);
+            return StatusCode(result.StatusCode, result.Error);
+        }
+
+        return NoContent();
     }
 
     [HttpGet("{id:int}/image")]

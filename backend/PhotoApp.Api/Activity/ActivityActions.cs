@@ -15,6 +15,7 @@ public static class ActivityActions
     public const string PhotoSearch = "photo.search";
     public const string PhotoUpload = "photo.upload";
     public const string PhotoEdit = "photo.edit";
+    public const string PhotoDelete = "photo.delete";
     public const string PhotoImage = "photo.image";
     public const string PhotoThumbnail = "photo.thumbnail";
     public const string PhotoDownloadOriginal = "photo.download_original";
@@ -34,7 +35,7 @@ public static class ActivityActions
     {
         AuthRegister, AuthLogin, AuthMe,
         SubscriptionView, SubscriptionChangeRequest, SubscriptionPackageActivated,
-        PhotoGallery, PhotoSearch, PhotoUpload, PhotoEdit,
+        PhotoGallery, PhotoSearch, PhotoUpload, PhotoEdit, PhotoDelete,
         PhotoImage, PhotoThumbnail, PhotoDownloadOriginal, PhotoDownloadProcessed,
         AdminUsersList, AdminUserView, AdminUserStatistics, AdminUserUpdate, AdminUserPackageChange,
         AdminPhotosList, AdminPhotoEdit, AdminPhotoDelete, AdminActivitiesList
