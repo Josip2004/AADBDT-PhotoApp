@@ -69,8 +69,9 @@ public class ImageProcessor
         }
     }
 
-    // Decodes the image, applies the options and saves the result. Returns the saved width and height.
-    public async Task<(int Width, int Height)> SaveAsync(Stream input, string inputFormat, string outputPath, string outputFormat, int? maxWidth, int? maxHeight)
+    // Decodes the image, applies the options and writes the encoded result to output. Returns the saved width and height.
+    // The result is written at output's current position. Neither stream is disposed here; the caller owns both.
+    public async Task<(int Width, int Height)> SaveAsync(Stream input, string inputFormat, Stream output, string outputFormat, int? maxWidth, int? maxHeight)
     {
         try
         {
@@ -84,7 +85,6 @@ public class ImageProcessor
 
             PrepareForFormat(image, outputFormat);
 
-            await using var output = new FileStream(outputPath, FileMode.CreateNew, FileAccess.Write);
             await image.WriteAsync(output, ToMagickFormat(outputFormat));
 
             return ((int)image.Width, (int)image.Height);
@@ -96,9 +96,9 @@ public class ImageProcessor
     }
 
     // Fits the image inside 300 x 300, keeping its aspect ratio. Small images are not enlarged.
-    public async Task SaveThumbnailAsync(Stream input, string inputFormat, string outputPath)
+    public async Task SaveThumbnailAsync(Stream input, string inputFormat, Stream output)
     {
-        await SaveAsync(input, inputFormat, outputPath, ThumbnailFormat, ThumbnailMaxSideLength, ThumbnailMaxSideLength);
+        await SaveAsync(input, inputFormat, output, ThumbnailFormat, ThumbnailMaxSideLength, ThumbnailMaxSideLength);
     }
 
     // Makes a changed copy of a stored image for downloading. The stored file is only read, never written.

@@ -18,23 +18,20 @@ public class AdminCommandFactory
     private readonly AppDbContext _context;
     private readonly SubscriptionService _subscriptionService;
     private readonly PhotoEditService _photoEditService;
-    private readonly IPhotoFileDeleter _fileDeleter;
-    private readonly ILoggerFactory _loggerFactory;
+    private readonly PhotoDeleteService _photoDeleteService;
 
     public AdminCommandFactory(
         UserManager<ApplicationUser> userManager,
         AppDbContext context,
         SubscriptionService subscriptionService,
         PhotoEditService photoEditService,
-        IPhotoFileDeleter fileDeleter,
-        ILoggerFactory loggerFactory)
+        PhotoDeleteService photoDeleteService)
     {
         _userManager = userManager;
         _context = context;
         _subscriptionService = subscriptionService;
         _photoEditService = photoEditService;
-        _fileDeleter = fileDeleter;
-        _loggerFactory = loggerFactory;
+        _photoDeleteService = photoDeleteService;
     }
 
     public IAdminCommand UpdateUser(string userId, AdminUpdateUserRequest request)
@@ -54,6 +51,6 @@ public class AdminCommandFactory
 
     public IAdminCommand DeletePhoto(int photoId)
     {
-        return new DeletePhotoCommand(photoId, _context, _fileDeleter, _loggerFactory.CreateLogger<DeletePhotoCommand>());
+        return new DeletePhotoCommand(photoId, _photoDeleteService);
     }
 }

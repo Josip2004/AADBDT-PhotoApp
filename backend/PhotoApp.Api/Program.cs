@@ -56,13 +56,15 @@ builder.Services.AddScoped<PhotoUploadService>();
 builder.Services.AddScoped<HashtagService>();
 builder.Services.AddScoped<PhotoQueryService>();
 builder.Services.AddScoped<PhotoEditService>();
+builder.Services.AddScoped<PhotoDeleteService>();
 builder.Services.AddScoped<PhotoDownloadService>();
 builder.Services.AddSingleton<ImageProcessor>();
-builder.Services.AddSingleton<PhotoStorage>();
-// The same PhotoStorage object, but download code only sees its read-only part.
-builder.Services.AddSingleton<IPhotoFileReader>(services => services.GetRequiredService<PhotoStorage>());
-// The same object again, but photo deletion only sees the part that deletes files.
-builder.Services.AddSingleton<IPhotoFileDeleter>(services => services.GetRequiredService<PhotoStorage>());
+// Photo storage, chosen by Storage:Provider (default Local: the folder PhotoStorage:RootPath, default "uploads").
+// A wrong provider value stops the application right here. One storage object serves IPhotoStorage and its three
+// parts; each class asks only for the part it needs (reader, writer or deleter).
+builder.Services.AddPhotoStorage(builder.Configuration);
+// Temporary files for encoding uploads (PhotoUpload:TempPath, default: the system temp folder; never the storage folder).
+builder.Services.AddSingleton<UploadTempFolder>();
 
 // Administrator features: read-only queries, and the Command pattern for changes.
 builder.Services.AddScoped<AdminUserQueryService>();
@@ -102,6 +104,11 @@ if (args.FirstOrDefault() == "promote-admin")
     Environment.ExitCode = await PromoteAdminCommand.RunAsync(app, args);
     return;
 }
+
+// The storage settings are checked now, at startup, and not only at the first upload: this creates the storage
+// (and logs its provider) and checks the upload temp folder. Nothing is written. A wrong setting stops the application.
+app.Services.GetRequiredService<IPhotoStorage>();
+app.Services.GetRequiredService<UploadTempFolder>();
 
 using (var scope = app.Services.CreateScope())
 {

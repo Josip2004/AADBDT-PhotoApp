@@ -60,7 +60,9 @@ public class PhotoDownloadService
     }
 
     // The stored file is sent exactly as it is saved, byte for byte.
-    public async Task<PhotoDownloadResult> GetOriginalAsync(int photoId)
+    // A storage failure (not a missing file) is not caught here: it becomes the general 500 answer,
+    // so an outage is never reported as "not found".
+    public async Task<PhotoDownloadResult> GetOriginalAsync(int photoId, CancellationToken cancellationToken = default)
     {
         var photo = await FindStoredPhotoAsync(photoId);
 
@@ -69,7 +71,7 @@ public class PhotoDownloadService
             return Failed(StatusCodes.Status404NotFound, "Photo not found.");
         }
 
-        var content = _fileReader.OpenRead(photo.StoredFilePath);
+        var content = await OpenStoredFileAsync(photoId, photo.StoredFilePath, cancellationToken);
 
         if (content is null)
         {
@@ -87,7 +89,7 @@ public class PhotoDownloadService
 
     // Makes a changed copy in memory. The stored file is opened only for reading.
     // Call Validate first.
-    public async Task<PhotoDownloadResult> GetProcessedAsync(int photoId, PhotoDownloadRequest request)
+    public async Task<PhotoDownloadResult> GetProcessedAsync(int photoId, PhotoDownloadRequest request, CancellationToken cancellationToken = default)
     {
         var photo = await FindStoredPhotoAsync(photoId);
 
@@ -99,7 +101,7 @@ public class PhotoDownloadService
         var outputFormat = NormalizeFormat(request.Format) ?? photo.StoredFormat;
         byte[] bytes;
 
-        await using (var input = _fileReader.OpenRead(photo.StoredFilePath))
+        await using (var input = await OpenStoredFileAsync(photoId, photo.StoredFilePath, cancellationToken))
         {
             if (input is null)
             {
@@ -148,6 +150,19 @@ public class PhotoDownloadService
         }
 
         return filter;
+    }
+
+    // Null if the file is missing. A stored key that breaks the rules (it could only have been written into the
+    // database by hand) is treated as missing as well, exactly like the old path check, and logged.
+    private async Task<Stream?> OpenStoredFileAsync(int photoId, string key, CancellationToken cancellationToken)
+    {
+        if (!PhotoFileNames.IsValidKey(key))
+        {
+            _logger.LogWarning("Photo {PhotoId} has an invalid storage key; its file is treated as missing.", photoId);
+            return null;
+        }
+
+        return await _fileReader.OpenReadAsync(key, cancellationToken);
     }
 
     // Old text-only photos have no file, so they are treated as not found.

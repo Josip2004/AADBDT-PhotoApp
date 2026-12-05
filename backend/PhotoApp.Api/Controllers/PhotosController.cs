@@ -17,27 +17,31 @@ public class PhotosController : ControllerBase
     private readonly AppDbContext _context;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly PhotoUploadService _photoUploadService;
-    private readonly PhotoStorage _storage;
+    // Image endpoints only read stored files, so they get only the reader part of the storage.
+    private readonly IPhotoFileReader _fileReader;
     private readonly PhotoQueryService _photoQueryService;
     private readonly PhotoEditService _photoEditService;
     private readonly PhotoDownloadService _photoDownloadService;
+    private readonly ILogger<PhotosController> _logger;
 
     public PhotosController(
         AppDbContext context,
         UserManager<ApplicationUser> userManager,
         PhotoUploadService photoUploadService,
-        PhotoStorage storage,
+        IPhotoFileReader fileReader,
         PhotoQueryService photoQueryService,
         PhotoEditService photoEditService,
-        PhotoDownloadService photoDownloadService)
+        PhotoDownloadService photoDownloadService,
+        ILogger<PhotosController> logger)
     {
         _context = context;
         _userManager = userManager;
         _photoUploadService = photoUploadService;
-        _storage = storage;
+        _fileReader = fileReader;
         _photoQueryService = photoQueryService;
         _photoEditService = photoEditService;
         _photoDownloadService = photoDownloadService;
+        _logger = logger;
     }
 
     [HttpGet]
@@ -98,7 +102,7 @@ public class PhotosController : ControllerBase
         // The gallery is public, so show only the part of the email before the @.
         var author = user.Email?.Split('@')[0] ?? "Unknown";
 
-        var result = await _photoUploadService.UploadAsync(user.Id, author, request);
+        var result = await _photoUploadService.UploadAsync(user.Id, author, request, HttpContext.RequestAborted);
 
         if (result.Photo is null)
         {
@@ -147,7 +151,9 @@ public class PhotosController : ControllerBase
             return NotFound();
         }
 
-        return ServeFile(photo.StoredFilePath, ImageProcessor.GetMimeType(photo.StoredFormat));
+        var content = await OpenStoredFileAsync(id, photo.StoredFilePath);
+
+        return content is null ? NotFound() : SendImage(content, ImageProcessor.GetMimeType(photo.StoredFormat));
     }
 
     [HttpGet("{id:int}/thumbnail")]
@@ -161,17 +167,24 @@ public class PhotosController : ControllerBase
             return NotFound();
         }
 
-        var thumbnailPath = PhotoStorage.GetThumbnailRelativePath(photo.StoredFilePath);
-        var fullThumbnailPath = _storage.GetFullPath(thumbnailPath);
-
-        if (fullThumbnailPath is not null && System.IO.File.Exists(fullThumbnailPath))
+        if (!PhotoFileNames.IsValidKey(photo.StoredFilePath))
         {
-            return ServeFile(thumbnailPath, ImageProcessor.GetMimeType(ImageProcessor.ThumbnailFormat));
+            return InvalidStoredKey(id);
         }
 
+        var thumbnail = await OpenStoredFileAsync(id, PhotoFileNames.ThumbnailKey(photo.StoredFilePath));
+
+        if (thumbnail is not null)
+        {
+            return SendImage(thumbnail, ImageProcessor.GetMimeType(ImageProcessor.ThumbnailFormat));
+        }
+
+        // Only a MISSING thumbnail falls back to the full image. A storage failure is an exception (500), not a fallback.
         ActivityContext.SetDetails(HttpContext, "No thumbnail file, the full image was sent instead");
 
-        return ServeFile(photo.StoredFilePath, ImageProcessor.GetMimeType(photo.StoredFormat));
+        var content = await OpenStoredFileAsync(id, photo.StoredFilePath);
+
+        return content is null ? NotFound() : SendImage(content, ImageProcessor.GetMimeType(photo.StoredFormat));
     }
 
     // Public: anyone can download the stored file exactly as it was saved.
@@ -180,7 +193,7 @@ public class PhotosController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> DownloadPhoto(int id)
     {
-        return SendDownload(await _photoDownloadService.GetOriginalAsync(id));
+        return SendDownload(await _photoDownloadService.GetOriginalAsync(id, HttpContext.RequestAborted));
     }
 
     // Public: downloads a resized, filtered or converted copy. The stored file stays unchanged.
@@ -200,7 +213,7 @@ public class PhotosController : ControllerBase
             return BadRequest(error);
         }
 
-        return SendDownload(await _photoDownloadService.GetProcessedAsync(id, request));
+        return SendDownload(await _photoDownloadService.GetProcessedAsync(id, request, HttpContext.RequestAborted));
     }
 
     // Sends the file as an attachment, so the browser saves it instead of opening it.
@@ -218,17 +231,32 @@ public class PhotosController : ControllerBase
         return File(result.Content, result.ContentType, result.FileName);
     }
 
-    private IActionResult ServeFile(string relativePath, string mimeType)
+    // Null if the file is missing (or the stored key is invalid, which is logged). A storage failure is NOT caught:
+    // it becomes the general 500 answer, so an outage is never reported as 404.
+    private async Task<Stream?> OpenStoredFileAsync(int photoId, string key)
     {
-        var fullPath = _storage.GetFullPath(relativePath);
-
-        if (fullPath is null || !System.IO.File.Exists(fullPath))
+        if (!PhotoFileNames.IsValidKey(key))
         {
-            return NotFound();
+            _logger.LogWarning("Photo {PhotoId} has an invalid storage key; its file is treated as missing.", photoId);
+            return null;
         }
 
+        return await _fileReader.OpenReadAsync(key, HttpContext.RequestAborted);
+    }
+
+    private NotFoundResult InvalidStoredKey(int photoId)
+    {
+        _logger.LogWarning("Photo {PhotoId} has an invalid storage key; its file is treated as missing.", photoId);
+        return NotFound();
+    }
+
+    // Sends the image inline (not as a download), like PhysicalFile did before. File(stream, ...) sends the stream
+    // and then disposes it, also if the client disconnects. For a seekable stream, such as a local file, the
+    // Content-Length header is set as before.
+    private FileStreamResult SendImage(Stream content, string mimeType)
+    {
         Response.Headers.XContentTypeOptions = "nosniff";
 
-        return PhysicalFile(fullPath, mimeType);
+        return File(content, mimeType);
     }
 }

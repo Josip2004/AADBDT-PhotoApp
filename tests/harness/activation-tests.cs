@@ -58,6 +58,10 @@ var recorder = new RecordingObserver();
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = Path.GetDirectoryName(uploadsDir)! });
 builder.Configuration["PhotoStorage:RootPath"] = uploadsDir;
+// Step 9B.2: temporary upload files go to the suite's own folder next to the uploads folder (created by prepare in lib.sh).
+builder.Configuration["PhotoUpload:TempPath"] = uploadsDir + "-temp";
+// Step 9B.3: the test selects Local storage explicitly.
+builder.Configuration["Storage:Provider"] = "Local";
 builder.Logging.ClearProviders();
 builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(cs).AddInterceptors(hooks));
 builder.Services.AddSingleton<ISubscriptionStrategy, FreeStrategy>();
@@ -67,7 +71,9 @@ builder.Services.AddScoped<SubscriptionService>();
 builder.Services.AddScoped<PhotoUploadService>();
 builder.Services.AddScoped<HashtagService>();
 builder.Services.AddSingleton<ImageProcessor>();
-builder.Services.AddSingleton<PhotoStorage>();
+// The application's own storage registration (Step 9B.3: chosen by Storage:Provider, created by the Factory Method).
+builder.Services.AddPhotoStorage(builder.Configuration);
+builder.Services.AddSingleton<UploadTempFolder>();
 builder.Services.AddScoped<IActivityObserver, DatabaseActivityObserver>();
 builder.Services.AddScoped<IActivityObserver, ApplicationLogObserver>();
 builder.Services.AddSingleton<IActivityObserver>(recorder);

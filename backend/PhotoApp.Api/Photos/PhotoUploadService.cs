@@ -23,10 +23,17 @@ public class PhotoUploadService
 
     private const int MaxFileNameLength = 255;
 
+    // Chain of Responsibility: the request checks (file, description and hashtags, resize values, output format).
+    // The handlers keep no data, so one chain is shared by all uploads.
+    private static readonly UploadValidationHandler RequestChecks = UploadValidationChain.Create();
+
     private readonly AppDbContext _context;
     private readonly SubscriptionService _subscriptionService;
     private readonly ImageProcessor _imageProcessor;
-    private readonly PhotoStorage _storage;
+    // Only the parts of the storage the upload needs: saving new files, and deleting them again after a failure.
+    private readonly IPhotoFileWriter _fileWriter;
+    private readonly IPhotoFileDeleter _fileDeleter;
+    private readonly UploadTempFolder _tempFolder;
     private readonly HashtagService _hashtagService;
     private readonly ILogger<PhotoUploadService> _logger;
 
@@ -34,25 +41,32 @@ public class PhotoUploadService
         AppDbContext context,
         SubscriptionService subscriptionService,
         ImageProcessor imageProcessor,
-        PhotoStorage storage,
+        IPhotoFileWriter fileWriter,
+        IPhotoFileDeleter fileDeleter,
+        UploadTempFolder tempFolder,
         HashtagService hashtagService,
         ILogger<PhotoUploadService> logger)
     {
         _context = context;
         _subscriptionService = subscriptionService;
         _imageProcessor = imageProcessor;
-        _storage = storage;
+        _fileWriter = fileWriter;
+        _fileDeleter = fileDeleter;
+        _tempFolder = tempFolder;
         _hashtagService = hashtagService;
         _logger = logger;
     }
 
-    public async Task<PhotoUploadResult> UploadAsync(string userId, string author, PhotoUploadRequest request)
+    // cancellationToken (the request being aborted) stops the work before the database transaction starts.
+    // The transaction itself and the cleanup after a failure always run to the end.
+    public async Task<PhotoUploadResult> UploadAsync(string userId, string author, PhotoUploadRequest request, CancellationToken cancellationToken = default)
     {
         var description = request.Description?.Trim() ?? "";
         var hashtags = PhotoMetadataRules.NormalizeHashtags(request.Hashtags);
         var outputFormat = request.Format?.Trim().ToUpperInvariant();
 
-        var validationError = Validate(request, description, hashtags, outputFormat);
+        // Only the first handler is called; it passes the request along the chain until one check fails.
+        var validationError = RequestChecks.Handle(request);
 
         if (validationError is not null)
         {
@@ -69,7 +83,10 @@ public class PhotoUploadService
             return Failed(StatusCodes.Status403Forbidden, limitError);
         }
 
-        string? storedPath = null;
+        // Keys of the files THIS upload has saved, set only after SaveAsync succeeded. A failed upload deletes
+        // exactly these, so a file that existed before (a key collision) is never deleted.
+        string? savedImageKey = null;
+        string? savedThumbnailKey = null;
         var saved = false;
 
         try
@@ -82,21 +99,40 @@ public class PhotoUploadService
             }
 
             var storedFormat = outputFormat ?? originalFormat;
-            storedPath = _storage.CreateRelativePath(storedFormat);
-            var fullPath = _storage.GetFullPath(storedPath)!;
+            var imageKey = PhotoFileNames.NewKey(storedFormat);
+            var thumbnailKey = PhotoFileNames.ThumbnailKey(imageKey);
             int width, height;
+            long storedFileSize;
+
+            // 1. Encode everything locally first: the image into a temporary file (large images do not fill the memory),
+            //    the small thumbnail into memory. If the image is invalid, nothing has been saved to storage yet.
+            //    The temporary file deletes itself when it is disposed at the end of this block, also after an error.
+            await using var encodedImage = _tempFolder.CreateFile();
 
             await using (var stream = file.OpenReadStream())
             {
-                (width, height) = await _imageProcessor.SaveAsync(stream, originalFormat, fullPath, storedFormat, request.Width, request.Height);
+                (width, height) = await _imageProcessor.SaveAsync(stream, originalFormat, encodedImage, storedFormat, request.Width, request.Height);
             }
 
-            // The thumbnail is made from the saved file, which is already rotated and has no metadata.
-            await using (var stream = File.OpenRead(fullPath))
-            {
-                var thumbnailPath = _storage.GetFullPath(PhotoStorage.GetThumbnailRelativePath(storedPath))!;
-                await _imageProcessor.SaveThumbnailAsync(stream, storedFormat, thumbnailPath);
-            }
+            storedFileSize = encodedImage.Length;
+
+            // The thumbnail is made from the encoded image, which is already rotated and has no metadata.
+            using var encodedThumbnail = new MemoryStream();
+            encodedImage.Position = 0;
+            await _imageProcessor.SaveThumbnailAsync(encodedImage, storedFormat, encodedThumbnail);
+
+            // 2. Save both files. Each key is remembered only after its file was saved completely.
+            cancellationToken.ThrowIfCancellationRequested();
+            encodedImage.Position = 0;
+            await _fileWriter.SaveAsync(imageKey, encodedImage, ImageProcessor.GetMimeType(storedFormat), cancellationToken);
+            savedImageKey = imageKey;
+
+            encodedThumbnail.Position = 0;
+            await _fileWriter.SaveAsync(thumbnailKey, encodedThumbnail, ImageProcessor.GetMimeType(ImageProcessor.ThumbnailFormat), cancellationToken);
+            savedThumbnailKey = thumbnailKey;
+
+            // 3. The database part. From here on the request is not cancelled any more, exactly as before.
+            cancellationToken.ThrowIfCancellationRequested();
 
             var photo = new Photo
             {
@@ -106,9 +142,9 @@ public class PhotoUploadService
                 OriginalFileName = CleanFileName(file.FileName),
                 OriginalFormat = originalFormat,
                 OriginalFileSizeBytes = file.Length,
-                StoredFilePath = storedPath,
+                StoredFilePath = imageKey,
                 StoredFormat = storedFormat,
-                StoredFileSizeBytes = new FileInfo(fullPath).Length,
+                StoredFileSizeBytes = storedFileSize,
                 Width = width,
                 Height = height
             };
@@ -158,6 +194,11 @@ public class PhotoUploadService
         {
             return Failed(StatusCodes.Status400BadRequest, exception.Message);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The client went away before the database part. Nothing was saved; the files are removed below.
+            return Failed(StatusCodes.Status499ClientClosedRequest, "The upload was cancelled.");
+        }
         catch (Exception exception)
         {
             _logger.LogError(exception, "Photo upload failed.");
@@ -169,46 +210,33 @@ public class PhotoUploadService
             {
                 // The transaction was rolled back (or never started), so a package activation inside it did not happen.
                 _subscriptionService.DiscardUncommittedActivations();
-            }
 
-            if (!saved && storedPath is not null)
-            {
-                _storage.Delete(storedPath);
-                _storage.Delete(PhotoStorage.GetThumbnailRelativePath(storedPath));
+                // Thumbnail first: as long as the image exists, the photo's own name still explains the leftover.
+                await DeleteSavedFileAsync(savedThumbnailKey);
+                await DeleteSavedFileAsync(savedImageKey);
             }
         }
     }
 
-    private static string? Validate(PhotoUploadRequest request, string description, List<string> hashtags, string? outputFormat)
+    // Cleanup after a failed upload. It never uses the request's cancellation token (a cancelled request must still
+    // clean up) and never throws, so it cannot hide the error that made the upload fail.
+    // If storage is unavailable, the file stays as a logged leftover. It cannot be reached through the API,
+    // because files are only served for photo rows, and this upload saved no row.
+    private async Task DeleteSavedFileAsync(string? key)
     {
-        if (request.File is null || request.File.Length == 0)
+        if (key is null)
         {
-            return "Please choose an image file.";
+            return;
         }
 
-        var metadataError = PhotoMetadataRules.ValidateDescription(description) ?? PhotoMetadataRules.ValidateHashtags(hashtags);
-
-        if (metadataError is not null)
+        try
         {
-            return metadataError;
+            await _fileDeleter.DeleteAsync(key, CancellationToken.None);
         }
-
-        if (!IsValidResizeValue(request.Width) || !IsValidResizeValue(request.Height))
+        catch (Exception exception)
         {
-            return $"Resize width and height must be between 1 and {ImageProcessor.MaxSideLength}.";
+            _logger.LogWarning(exception, "A file of a failed upload ({Key}) could not be deleted and was left in storage.", key);
         }
-
-        if (outputFormat is not null && !ImageProcessor.IsSupportedFormat(outputFormat))
-        {
-            return "Output format must be JPG, PNG or BMP.";
-        }
-
-        return null;
-    }
-
-    private static bool IsValidResizeValue(int? value)
-    {
-        return value is null || (value >= 1 && value <= ImageProcessor.MaxSideLength);
     }
 
     // The original name is only kept as information. It is never used as a storage path.
