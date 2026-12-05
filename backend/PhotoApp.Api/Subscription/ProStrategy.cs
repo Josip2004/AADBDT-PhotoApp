@@ -1,12 +1,12 @@
 namespace PhotoApp.Api.Subscription;
 
-public class ProStrategy : ISubscriptionStrategy
+public class ProStrategy : SubscriptionStrategy
 {
-    public string PackageName => "PRO";
+    public override string PackageName => "PRO";
 
-    public long MaxPhotoSizeBytes => 15_000_000;
+    public override long MaxPhotoSizeBytes => 15_000_000;
 
-    public int MaxUploadsPerDay => 10;
+    public override int MaxUploadsPerDay => 10;
 
-    public int MaxTotalPhotos => 100;
+    public override int MaxTotalPhotos => 100;
 }

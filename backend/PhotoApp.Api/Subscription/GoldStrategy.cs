@@ -1,12 +1,12 @@
 namespace PhotoApp.Api.Subscription;
 
-public class GoldStrategy : ISubscriptionStrategy
+public class GoldStrategy : SubscriptionStrategy
 {
-    public string PackageName => "GOLD";
+    public override string PackageName => "GOLD";
 
-    public long MaxPhotoSizeBytes => 30_000_000;
+    public override long MaxPhotoSizeBytes => 30_000_000;
 
-    public int MaxUploadsPerDay => 30;
+    public override int MaxUploadsPerDay => 30;
 
-    public int MaxTotalPhotos => 500;
+    public override int MaxTotalPhotos => 500;
 }

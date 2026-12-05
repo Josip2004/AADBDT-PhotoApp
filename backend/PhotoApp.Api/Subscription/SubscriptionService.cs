@@ -106,28 +106,25 @@ public class SubscriptionService
             return "User not found.";
         }
 
+        // Strategy pattern: the user's package decides; this service only reads the usage from the database.
+        // The order stays size, then today's uploads, then all photos, and each count is made only when needed.
         var strategy = _strategies.First(s => s.PackageName == user.CurrentPackage);
 
-        if (fileSizeBytes > strategy.MaxPhotoSizeBytes)
+        var error = strategy.CheckFileSize(fileSizeBytes);
+
+        if (error is not null)
         {
-            return $"The file is too large. Your {strategy.PackageName} package allows up to {strategy.MaxPhotoSizeBytes / 1_000_000} MB per photo.";
+            return error;
         }
 
-        var photosToday = await CountUploadsSinceAsync(userId, today);
+        error = strategy.CheckUploadsToday(await CountUploadsSinceAsync(userId, today));
 
-        if (photosToday >= strategy.MaxUploadsPerDay)
+        if (error is not null)
         {
-            return $"Your {strategy.PackageName} package allows {strategy.MaxUploadsPerDay} uploads per day. Please try again after 00:00 UTC.";
+            return error;
         }
 
-        var totalPhotos = await _context.Photos.CountAsync(p => p.OwnerId == userId);
-
-        if (totalPhotos >= strategy.MaxTotalPhotos)
-        {
-            return $"Your {strategy.PackageName} package allows {strategy.MaxTotalPhotos} photos in total.";
-        }
-
-        return null;
+        return strategy.CheckTotalPhotos(await _context.Photos.CountAsync(p => p.OwnerId == userId));
     }
 
     // Returns an error message, or null if the change was scheduled.

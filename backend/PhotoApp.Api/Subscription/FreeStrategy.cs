@@ -1,12 +1,12 @@
 namespace PhotoApp.Api.Subscription;
 
-public class FreeStrategy : ISubscriptionStrategy
+public class FreeStrategy : SubscriptionStrategy
 {
-    public string PackageName => "FREE";
+    public override string PackageName => "FREE";
 
-    public long MaxPhotoSizeBytes => 5_000_000;
+    public override long MaxPhotoSizeBytes => 5_000_000;
 
-    public int MaxUploadsPerDay => 3;
+    public override int MaxUploadsPerDay => 3;
 
-    public int MaxTotalPhotos => 20;
+    public override int MaxTotalPhotos => 20;
 }
