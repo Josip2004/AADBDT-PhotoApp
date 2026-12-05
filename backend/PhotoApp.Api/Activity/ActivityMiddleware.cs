@@ -61,7 +61,7 @@ public class ActivityMiddleware
                 ActorRole = actorRole,
                 Action = attribute.Action,
                 TimestampUtc = DateTime.UtcNow,
-                IsSuccessful = statusCode < 400,
+                IsSuccessful = statusCode < 400 && info?.NotCompleted != true,
                 StatusCode = statusCode,
                 TargetType = info?.TargetType ?? (routeId is null ? null : attribute.TargetType),
                 TargetId = info?.TargetId ?? (attribute.TargetType is null ? null : routeId),

@@ -577,6 +577,48 @@
   outline-offset: 1px;
 }
 
+/* Owner actions: Edit and Delete side by side, and the delete confirmation (the same look as in the admin area) */
+.photo-owner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.photo-owner-actions .photo-edit-button {
+  margin-top: 0;
+}
+
+.photo-delete-button.secondary-button {
+  border-color: #b91c1c;
+  color: #b91c1c;
+}
+
+.photo-delete-button.secondary-button:hover {
+  background: #fef2f2;
+}
+
+.photo-delete-confirm {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  background: #fef2f2;
+}
+
+.photo-delete-confirm p {
+  margin: 0 0 8px;
+}
+
+.photo-edit-actions .photo-danger-button {
+  border-color: #b91c1c;
+  background: #b91c1c;
+}
+
+.photo-edit-actions .photo-danger-button:hover {
+  background: #991b1b;
+}
+
 /* Full-size photo */
 .photo-modal {
   position: fixed;
@@ -895,4 +937,75 @@
 .session-message {
   max-width: 400px;
   margin: 0 auto;
+}
+
+/* Neutral notice, for example after a cancelled Google/GitHub sign-in */
+.notice {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--accent-light);
+  color: var(--accent-dark);
+  overflow-wrap: anywhere;
+}
+
+/* "Continue with Google / GitHub" on the login and registration forms */
+.external-providers {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.external-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.external-divider::before,
+.external-divider::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--border);
+}
+
+.auth-form .provider-button,
+.auth-form .secondary-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1px solid #d1d5db;
+  background: var(--card);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.auth-form .provider-button:hover,
+.auth-form .secondary-button:hover {
+  border-color: #9ca3af;
+  background: var(--background);
+}
+
+.auth-form .provider-button:disabled,
+.auth-form .secondary-button:disabled {
+  background: var(--card);
+  opacity: 0.6;
+}
+
+.provider-icon {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+}
+
+.provider-github .provider-icon {
+  color: #181717;
+}
+
+/* Completing a Google/GitHub sign-in */
+.external-signin .hint {
+  color: var(--text-muted);
+  font-size: 14px;
 }

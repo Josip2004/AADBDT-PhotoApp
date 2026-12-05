@@ -9,14 +9,13 @@ import AdminUsers from './AdminUsers.tsx'
 type Section = 'users' | 'photos' | 'activity'
 
 interface AdminPageProps {
-  token: string
   onSessionExpired: () => void
 }
 
 // The administration area: Users, Photos and Activity log.
 // It is only shown to administrators, but the backend checks the Admin role on every request,
 // so this page is a convenience and not the security boundary.
-function AdminPage({ token, onSessionExpired }: AdminPageProps) {
+function AdminPage({ onSessionExpired }: AdminPageProps) {
   const [section, setSection] = useState<Section>('users')
   // The user list remembers its search and page while a user's details are open.
   const [userSearch, setUserSearch] = useState('')
@@ -30,7 +29,7 @@ function AdminPage({ token, onSessionExpired }: AdminPageProps) {
   const request: AdminRequest = useCallback(
     async <T,>(path: string, init?: RequestInit) => {
       try {
-        return await adminRequest<T>(token, path, init)
+        return await adminRequest<T>(path, init)
       } catch (error) {
         if (error instanceof AdminRequestError && error.status === 401) {
           onSessionExpired()
@@ -38,7 +37,7 @@ function AdminPage({ token, onSessionExpired }: AdminPageProps) {
         throw error
       }
     },
-    [token, onSessionExpired],
+    [onSessionExpired],
   )
 
   function openSection(next: Section) {

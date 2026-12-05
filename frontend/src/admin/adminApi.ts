@@ -1,4 +1,4 @@
-import { API_BASE_URL } from '../api.ts'
+import { apiFetch } from '../api.ts'
 
 // These interfaces match the admin DTOs in the backend (PhotoApp.Api/DTOs/Admin*.cs).
 
@@ -116,17 +116,14 @@ async function getErrorMessage(response: Response) {
   return 'The request failed. Please try again.'
 }
 
-// Sends one request to an admin endpoint with the user's token.
+// Sends one request to an admin endpoint (apiFetch adds the session cookie).
 // Returns the JSON answer, or null for answers without a body (204 No Content).
 // Throws AdminRequestError for every failure, so each screen shows the error the same way.
-export async function adminRequest<T>(token: string, path: string, init: RequestInit = {}): Promise<T> {
+export async function adminRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   let response: Response
 
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      ...init,
-      headers: { ...init.headers, Authorization: `Bearer ${token}` },
-    })
+    response = await apiFetch(path, init)
   } catch {
     throw new AdminRequestError(0, 'Could not reach the server. Is the backend running?')
   }
@@ -139,7 +136,7 @@ export async function adminRequest<T>(token: string, path: string, init: Request
 }
 
 // The function every admin screen uses to call the backend. AdminPage creates it,
-// so the token and the handling of an expired login are in one place.
+// so the handling of an expired login is in one place.
 export type AdminRequest = <T>(path: string, init?: RequestInit) => Promise<T>
 
 export function jsonBody(value: unknown): RequestInit {

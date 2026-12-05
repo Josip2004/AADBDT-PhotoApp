@@ -4,6 +4,11 @@ export const activityActions: { value: string; label: string }[] = [
   { value: 'auth.register', label: 'Register' },
   { value: 'auth.login', label: 'Log in' },
   { value: 'auth.me', label: 'Load own account' },
+  { value: 'auth.logout', label: 'Log out' },
+  { value: 'auth.external_login', label: 'Google/GitHub sign-in' },
+  { value: 'auth.external_register', label: 'Google/GitHub registration' },
+  { value: 'auth.external_link', label: 'Connect Google/GitHub to account' },
+  { value: 'auth.external_failed', label: 'Google/GitHub sign-in failed or cancelled' },
   { value: 'subscription.view', label: 'View subscription' },
   { value: 'subscription.change_request', label: 'Request package change' },
   { value: 'subscription.package_activated', label: 'Scheduled package activated' },
@@ -11,6 +16,7 @@ export const activityActions: { value: string; label: string }[] = [
   { value: 'photo.search', label: 'Search photos' },
   { value: 'photo.upload', label: 'Upload photo' },
   { value: 'photo.edit', label: 'Edit own photo' },
+  { value: 'photo.delete', label: 'Delete own photo' },
   { value: 'photo.image', label: 'Load full-size image' },
   { value: 'photo.thumbnail', label: 'Load thumbnail' },
   { value: 'photo.download_original', label: 'Download original' },
@@ -27,6 +33,20 @@ export const activityActions: { value: string; label: string }[] = [
 ]
 
 export const actorRoles = ['Anonymous', 'User', 'Admin', 'System']
+
+// The Result column. A Google/GitHub step that only named the next step (for example "registration required")
+// is saved as not successful with an HTTP 2xx status: it is neither a completed login nor an error.
+export const resultClasses: Record<string, string> = {
+  Success: 'result-ok',
+  'Not completed': 'result-pending',
+  Failed: 'result-failed',
+}
+
+export function getResultLabel(activity: { action: string; isSuccessful: boolean; statusCode: number }) {
+  if (activity.isSuccessful) return 'Success'
+  const isExternalStep = activity.action.startsWith('auth.external_') && activity.action !== 'auth.external_failed'
+  return isExternalStep && activity.statusCode >= 200 && activity.statusCode < 300 ? 'Not completed' : 'Failed'
+}
 
 // An action without a label (for example a newer backend) is shown with its original value.
 export function getActionLabel(value: string) {

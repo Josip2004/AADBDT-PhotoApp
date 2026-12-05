@@ -28,6 +28,14 @@ public static class ActivityContext
         info.ActorRole = actorRole;
     }
 
+    // The request answered normally (2xx), but the action itself did not happen, for example an external
+    // sign-in that still needs a registration or a password. It is then saved as not successful.
+    // It can only turn a success into "not successful", never the other way round.
+    public static void MarkNotCompleted(HttpContext httpContext)
+    {
+        GetOrCreate(httpContext).NotCompleted = true;
+    }
+
     public static ActivityInfo? Get(HttpContext httpContext)
     {
         return httpContext.Items[ItemsKey] as ActivityInfo;
@@ -56,4 +64,6 @@ public class ActivityInfo
     public string? TargetId { get; set; }
 
     public string? Details { get; set; }
+
+    public bool NotCompleted { get; set; }
 }

@@ -1,28 +1,42 @@
-import { useState } from 'react'
-import { API_BASE_URL, authHeaders, readErrorMessage, SessionExpiredError } from './api.ts'
+import { useRef, useState } from 'react'
+import { API_BASE_URL, apiFetch, readErrorMessage, SessionExpiredError } from './api.ts'
 import PhotoEditForm, { type PhotoChanges } from './PhotoEditForm.tsx'
+import {
+  canDeletePhoto,
+  canSendDelete,
+  deleteConfirmText,
+  deleteFailedText,
+  deleteNetworkText,
+  deleteOutcome,
+  type DeleteStep,
+} from './photoDelete.ts'
 import { formatDateTime, formatFileSize, type Photo } from './photos.ts'
 
 interface PhotoCardProps {
   photo: Photo
-  token: string
   onOpen: (photo: Photo) => void
-  onEdited: () => void
+  // Called after the owner edited or deleted the photo, so the photo lists load again.
+  onChanged: () => void
   onSessionExpired: () => void
 }
 
-function PhotoCard({ photo, token, onOpen, onEdited, onSessionExpired }: PhotoCardProps) {
+function PhotoCard({ photo, onOpen, onChanged, onSessionExpired }: PhotoCardProps) {
   const [imageFailed, setImageFailed] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [deleteStep, setDeleteStep] = useState<DeleteStep>('idle')
+  const [deleteError, setDeleteError] = useState('')
+  const [deleted, setDeleted] = useState(false)
+  // Blocks a second click before React has shown the disabled button.
+  const deleteRunning = useRef(false)
 
   // The owner saves through the normal photo endpoint. A 401 logs the user out, like on every other page.
   async function saveOwnPhoto(changes: PhotoChanges) {
     let response: Response
 
     try {
-      response = await fetch(`${API_BASE_URL}/api/photos/${photo.id}`, {
+      response = await apiFetch(`/api/photos/${photo.id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(changes),
       })
     } catch {
@@ -41,7 +55,51 @@ function PhotoCard({ photo, token, onOpen, onEdited, onSessionExpired }: PhotoCa
 
   function handleSaved() {
     setEditing(false)
-    onEdited()
+    onChanged()
+  }
+
+  // Only the photo id is sent. The backend finds the owner in the database and the user from the session cookie.
+  async function deleteOwnPhoto() {
+    if (!canSendDelete(deleteStep) || deleteRunning.current) {
+      return
+    }
+
+    deleteRunning.current = true
+    setDeleteStep('deleting')
+    setDeleteError('')
+
+    let response: Response
+
+    try {
+      response = await apiFetch(`/api/photos/${photo.id}`, { method: 'DELETE' })
+    } catch {
+      deleteRunning.current = false
+      setDeleteError(deleteNetworkText)
+      setDeleteStep('idle')
+      return
+    }
+
+    const outcome = deleteOutcome(response.status)
+
+    if (outcome === 'sessionExpired') {
+      onSessionExpired()
+      return
+    }
+
+    if (outcome === 'failed') {
+      deleteRunning.current = false
+      setDeleteError(await readErrorMessage(response, deleteFailedText))
+      setDeleteStep('idle')
+      return
+    }
+
+    // The card disappears at once; the lists then load again, so page numbers and counts stay correct.
+    setDeleted(true)
+    onChanged()
+  }
+
+  if (deleted) {
+    return null
   }
 
   return (
@@ -86,11 +144,51 @@ function PhotoCard({ photo, token, onOpen, onEdited, onSessionExpired }: PhotoCa
             </ul>
           )}
 
-          {photo.isOwner && (
-            <button type="button" className="secondary-button photo-edit-button" onClick={() => setEditing(true)}>
-              Edit
-            </button>
-          )}
+          {deleteError && <p className="error">{deleteError}</p>}
+
+          {/* Edit and Delete are only for the owner. */}
+          {canDeletePhoto(photo) &&
+            (deleteStep === 'idle' ? (
+              <div className="photo-owner-actions">
+                <button
+                  type="button"
+                  className="secondary-button photo-edit-button"
+                  onClick={() => {
+                    setDeleteError('')
+                    setEditing(true)
+                  }}
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  className="secondary-button photo-edit-button photo-delete-button"
+                  onClick={() => {
+                    setDeleteError('')
+                    setDeleteStep('confirming')
+                  }}
+                >
+                  Delete
+                </button>
+              </div>
+            ) : (
+              <div className="photo-delete-confirm" role="alert">
+                <p>{deleteConfirmText}</p>
+                <div className="photo-edit-actions">
+                  <button type="button" className="photo-danger-button" disabled={deleteStep === 'deleting'} onClick={deleteOwnPhoto}>
+                    {deleteStep === 'deleting' ? 'Deleting...' : 'Yes, delete'}
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={deleteStep === 'deleting'}
+                    onClick={() => setDeleteStep('idle')}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ))}
         </div>
       )}
     </article>

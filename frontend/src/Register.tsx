@@ -1,6 +1,7 @@
 import { useState, type SubmitEvent } from 'react'
-import { API_BASE_URL } from './api.ts'
-import { packages } from './packages.ts'
+import { apiFetch } from './api.ts'
+import ExternalProviderButtons from './ExternalProviderButtons.tsx'
+import PackagePicker from './PackagePicker.tsx'
 
 function Register() {
   const [email, setEmail] = useState('')
@@ -39,7 +40,7 @@ function Register() {
     setSubmitting(true)
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/auth/register`, {
+      const response = await apiFetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password, package: selectedPackage }),
@@ -98,27 +99,7 @@ function Register() {
         />
       </label>
 
-      <fieldset className="package-options">
-        <legend>Package</legend>
-        {packages.map((item) => (
-          <label
-            key={item.name}
-            className={`package-option package-${item.name.toLowerCase()} ${selectedPackage === item.name ? 'selected' : ''}`}
-          >
-            <input
-              type="radio"
-              name="package"
-              value={item.name}
-              checked={selectedPackage === item.name}
-              onChange={() => setSelectedPackage(item.name)}
-            />
-            <span>
-              <strong>{item.name}</strong>
-              <small>{item.description}</small>
-            </span>
-          </label>
-        ))}
-      </fieldset>
+      <PackagePicker legend="Package" name="package" selected={selectedPackage} onChange={setSelectedPackage} />
 
       {error && <p className="error">{error}</p>}
       {success && <p className="success">{success}</p>}
@@ -126,6 +107,8 @@ function Register() {
       <button type="submit" disabled={submitting}>
         {submitting ? 'Registering...' : 'Register'}
       </button>
+
+      <ExternalProviderButtons />
     </form>
   )
 }

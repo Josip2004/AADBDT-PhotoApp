@@ -1,7 +1,9 @@
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using PhotoApp.Api.Activity;
+using PhotoApp.Api.Auth;
 using PhotoApp.Api.Data;
 using PhotoApp.Api.DTOs;
 using PhotoApp.Api.Models;
@@ -87,17 +89,27 @@ public class AuthController : ControllerBase
         return Created($"/api/auth/users/{user.Id}", new { id = user.Id, email = user.Email });
     }
 
+    // Without useCookies: the answer is the bearer token JSON (accessToken, refreshToken), exactly as before.
+    // With ?useCookies=true (the browser): the answer is 204 without a body, and the browser session cookie is set.
+    // No token is sent then. SessionOriginGuard has already checked the Origin, so another site cannot log the
+    // browser in (login CSRF).
     [HttpPost("login")]
     [LogActivity(ActivityActions.AuthLogin)]
     public async Task<IActionResult> Login(LoginRequest request)
     {
+        if (UseCookiesQuery.Read(Request) is not { } useCookies)
+        {
+            return BadRequest("useCookies must be true or false.");
+        }
+
         if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
         {
             return BadRequest("Email and password are required.");
         }
 
-        _signInManager.AuthenticationScheme = IdentityConstants.BearerScheme;
+        _signInManager.AuthenticationScheme = useCookies ? IdentityConstants.ApplicationScheme : IdentityConstants.BearerScheme;
 
+        // isPersistent: false. The session cookie has no expiry date, so the browser deletes it when it is closed.
         var result = await _signInManager.PasswordSignInAsync(request.Email, request.Password, isPersistent: false, lockoutOnFailure: false);
 
         if (!result.Succeeded)
@@ -115,7 +127,36 @@ public class AuthController : ControllerBase
             ActivityContext.SetActor(HttpContext, user.Id, isAdmin ? ActorRoles.Admin : ActorRoles.User);
         }
 
+        if (useCookies)
+        {
+            ActivityContext.SetDetails(HttpContext, "Browser session");
+            Response.Headers.CacheControl = "no-store";
+            return NoContent();
+        }
+
+        // The bearer handler has already written the token JSON.
         return new EmptyResult();
+    }
+
+    // Ends the browser session of THIS browser: the session cookie is deleted. Always 204, also without a session.
+    //
+    // The cookie is not stored on the server, so this cannot revoke a copy of it: a copied cookie keeps working until
+    // it expires (8 hours after its last use) or until the security stamp changes (password change). Other browsers
+    // and devices of the same user stay signed in, and bearer tokens are not affected.
+    // [RequireFrontendOrigin]: another site cannot log the user out (SessionOriginGuard).
+    [HttpPost("logout")]
+    [LogActivity(ActivityActions.AuthLogout)]
+    [RequireFrontendOrigin]
+    public async Task<IActionResult> Logout()
+    {
+        if (User.Identity?.IsAuthenticated != true)
+        {
+            ActivityContext.SetDetails(HttpContext, "No active session");
+        }
+
+        await HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+        Response.Headers.CacheControl = "no-store";
+        return NoContent();
     }
 
     [HttpGet("me")]

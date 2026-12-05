@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using PhotoApp.Api.Activity;
 using PhotoApp.Api.Admin;
+using PhotoApp.Api.Auth;
 using PhotoApp.Api.Commands;
 using PhotoApp.Api.Data;
 using PhotoApp.Api.Models;
@@ -10,12 +11,13 @@ using PhotoApp.Api.Subscription;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var frontendOrigin = "http://localhost:5173";
-
 if (builder.Environment.IsDevelopment())
 {
     EnvFileLoader.Load(builder.Environment.ContentRootPath);
 }
+
+// The React app's origin (Frontend:Origin in appsettings.json). Checked at startup.
+var frontendOrigin = FrontendOrigin.Read(builder.Configuration);
 
 // Optional override, for example ConnectionStrings__PhotoApp in tests that use a disposable database.
 // When it is not set, the normal local database from .env is used, exactly as before.
@@ -42,9 +44,10 @@ builder.Services
     .AddSignInManager()
     .AddDefaultTokenProviders();
 
-builder.Services
-    .AddAuthentication(IdentityConstants.BearerScheme)
-    .AddBearerToken(IdentityConstants.BearerScheme);
+// Bearer tokens (API clients) and the browser session cookie, chosen per request; see Auth/AuthenticationSetup.cs.
+// Google and GitHub are added only when enabled and configured;
+// their client IDs and secrets come from "dotnet user-secrets", never from files in the repository.
+var externalProviders = builder.Services.AddPhotoAppAuthentication(builder.Configuration, frontendOrigin);
 
 builder.Services.AddAuthorization();
 
@@ -58,6 +61,8 @@ builder.Services.AddScoped<PhotoQueryService>();
 builder.Services.AddScoped<PhotoEditService>();
 builder.Services.AddScoped<PhotoDeleteService>();
 builder.Services.AddScoped<PhotoDownloadService>();
+// Google and GitHub accounts: find, register and link (used by the external sign-in endpoints from Step 9A.4).
+builder.Services.AddScoped<ExternalLoginService>();
 builder.Services.AddSingleton<ImageProcessor>();
 // Photo storage, chosen by Storage:Provider (default Local: the folder PhotoStorage:RootPath, default "uploads").
 // A wrong provider value stops the application right here. One storage object serves IPhotoStorage and its three
@@ -83,17 +88,8 @@ builder.Services.AddScoped<ActivityPublisher>();
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
-builder.Services.AddCors(options =>
-{
-    options.AddPolicy("Frontend", policy =>
-    {
-        policy.WithOrigins(frontendOrigin)
-              .AllowAnyHeader()
-              .AllowAnyMethod()
-              // Lets the React app read the download file name sent by the API.
-              .WithExposedHeaders("Content-Disposition");
-    });
-});
+// Two CORS policies for the one frontend origin; see Auth/CorsPolicies.cs.
+builder.Services.AddPhotoAppCors(frontendOrigin);
 
 var app = builder.Build();
 
@@ -103,6 +99,11 @@ if (args.FirstOrDefault() == "promote-admin")
 {
     Environment.ExitCode = await PromoteAdminCommand.RunAsync(app, args);
     return;
+}
+
+foreach (var message in externalProviders.StartupMessages)
+{
+    app.Logger.LogInformation("{ExternalAuthMessage}", message);
 }
 
 // The storage settings are checked now, at startup, and not only at the first upload: this creates the storage
@@ -145,9 +146,12 @@ app.UseExceptionHandler(new ExceptionHandlerOptions
 
 app.UseHttpsRedirection();
 
-app.UseCors("Frontend");
+app.UseCors(CorsPolicies.Frontend);
 
 app.UseAuthentication();
+// CSRF protection for the browser session cookie (exact frontend Origin). After authentication, because it must know
+// whether a bearer token was valid; before authorization and the controllers, so a refused request changes nothing.
+app.UseSessionOriginGuard();
 app.UseAuthorization();
 
 app.MapControllers();

@@ -1,5 +1,5 @@
 import { useEffect, useState, type SubmitEvent } from 'react'
-import { API_BASE_URL, authHeaders, readErrorMessage } from './api.ts'
+import { apiFetch, readErrorMessage } from './api.ts'
 import PhotoCard from './PhotoCard.tsx'
 import type { Photo, PhotoSearchResult } from './photos.ts'
 
@@ -77,14 +77,13 @@ function toSearchParams(filters: Filters) {
 }
 
 interface PhotoSearchProps {
-  token: string
   refreshVersion: number
   onOpenPhoto: (photo: Photo) => void
-  onEdited: () => void
+  onChanged: () => void
   onSessionExpired: () => void
 }
 
-function PhotoSearch({ token, refreshVersion, onOpenPhoto, onEdited, onSessionExpired }: PhotoSearchProps) {
+function PhotoSearch({ refreshVersion, onOpenPhoto, onChanged, onSessionExpired }: PhotoSearchProps) {
   const [filters, setFilters] = useState(emptyFilters)
   // The submitted search, so Next and Previous ignore unsubmitted changes in the form.
   const [searchRequest, setSearchRequest] = useState<SearchRequest | null>(null)
@@ -92,7 +91,8 @@ function PhotoSearch({ token, refreshVersion, onOpenPhoto, onEdited, onSessionEx
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  // Runs for each new search or page, and after each edit, because an edited photo may no longer match.
+  // Runs for each new search or page, and after each edit or delete, because an edited photo may no longer match
+  // and a deleted photo is gone (the total count and the number of pages change).
   useEffect(() => {
     if (!searchRequest) {
       return
@@ -110,7 +110,7 @@ function PhotoSearch({ token, refreshVersion, onOpenPhoto, onEdited, onSessionEx
       setLoading(true)
 
       try {
-        const response = await fetch(`${API_BASE_URL}/api/photos/search?${pageParams}`, { headers: authHeaders(token) })
+        const response = await apiFetch(`/api/photos/search?${pageParams}`)
 
         if (!response.ok) {
           const message = await readErrorMessage(response, 'Could not search photos. Please check the filters and try again.')
@@ -128,7 +128,7 @@ function PhotoSearch({ token, refreshVersion, onOpenPhoto, onEdited, onSessionEx
           return
         }
 
-        // An edit can remove the only photo on the last page, so go to the page that is now the last.
+        // An edit or a delete can remove the only photo on the last page, so go to the page that is now the last.
         if (data.items.length === 0 && page > data.totalPages && data.totalPages > 0) {
           setSearchRequest({ params, page: data.totalPages })
           return
@@ -152,7 +152,7 @@ function PhotoSearch({ token, refreshVersion, onOpenPhoto, onEdited, onSessionEx
     return () => {
       isCurrent = false
     }
-  }, [searchRequest, token, refreshVersion])
+  }, [searchRequest, refreshVersion])
 
   function updateFilter(name: keyof Filters, value: string) {
     setFilters((current) => ({ ...current, [name]: value }))
@@ -273,7 +273,7 @@ function PhotoSearch({ token, refreshVersion, onOpenPhoto, onEdited, onSessionEx
 
           <div className="photo-list">
             {result.items.map((photo) => (
-              <PhotoCard key={photo.id} photo={photo} token={token} onOpen={onOpenPhoto} onEdited={onEdited} onSessionExpired={onSessionExpired} />
+              <PhotoCard key={photo.id} photo={photo} onOpen={onOpenPhoto} onChanged={onChanged} onSessionExpired={onSessionExpired} />
             ))}
           </div>
 

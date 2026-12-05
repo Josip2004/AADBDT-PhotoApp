@@ -230,6 +230,11 @@
   font-weight: 600;
 }
 
+.result-pending {
+  color: #92400e;
+  font-weight: 600;
+}
+
 .result-failed {
   color: #b91c1c;
   font-weight: 600;

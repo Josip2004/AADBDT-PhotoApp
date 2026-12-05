@@ -1,5 +1,5 @@
 import { useEffect, useState, type SubmitEvent } from 'react'
-import { API_BASE_URL, readErrorMessage, SessionExpiredError } from './api.ts'
+import { apiFetch, readErrorMessage, SessionExpiredError } from './api.ts'
 import { formatFileSize, parseHashtags } from './photos.ts'
 
 interface SubscriptionInfo {
@@ -19,10 +19,8 @@ interface UploadedPhoto {
   hashtags: string[]
 }
 
-async function fetchSubscription(token: string): Promise<SubscriptionInfo> {
-  const response = await fetch(`${API_BASE_URL}/api/subscription`, {
-    headers: { Authorization: `Bearer ${token}` },
-  })
+async function fetchSubscription(): Promise<SubscriptionInfo> {
+  const response = await apiFetch('/api/subscription')
 
   if (response.status === 401) {
     throw new SessionExpiredError()
@@ -40,12 +38,11 @@ function isPositiveInteger(value: string) {
 }
 
 interface PhotoUploadProps {
-  token: string
   // Called on 401: the login expired or is no longer valid.
   onSessionExpired: () => void
 }
 
-function PhotoUpload({ token, onSessionExpired }: PhotoUploadProps) {
+function PhotoUpload({ onSessionExpired }: PhotoUploadProps) {
   const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null)
   const [subscriptionError, setSubscriptionError] = useState('')
   const [file, setFile] = useState<File | null>(null)
@@ -61,7 +58,7 @@ function PhotoUpload({ token, onSessionExpired }: PhotoUploadProps) {
   const [uploading, setUploading] = useState(false)
 
   useEffect(() => {
-    fetchSubscription(token)
+    fetchSubscription()
       .then(setSubscription)
       .catch((error) => {
         if (error instanceof SessionExpiredError) {
@@ -70,7 +67,7 @@ function PhotoUpload({ token, onSessionExpired }: PhotoUploadProps) {
           setSubscriptionError('Could not load your package limits. Please try again.')
         }
       })
-  }, [token, onSessionExpired])
+  }, [onSessionExpired])
 
   // Releases the old preview address when it changes or when the page closes.
   useEffect(() => {
@@ -161,9 +158,8 @@ function PhotoUpload({ token, onSessionExpired }: PhotoUploadProps) {
 
     try {
       // The browser sets the multipart Content-Type itself.
-      const response = await fetch(`${API_BASE_URL}/api/photos/upload`, {
+      const response = await apiFetch('/api/photos/upload', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
         body: formData,
       })
 
@@ -174,7 +170,7 @@ function PhotoUpload({ token, onSessionExpired }: PhotoUploadProps) {
 
       if (!response.ok) {
         setError(await readErrorMessage(response, 'The photo could not be uploaded. Please try again.'))
-        setSubscription(await fetchSubscription(token))
+        setSubscription(await fetchSubscription())
         return
       }
 
@@ -191,7 +187,7 @@ function PhotoUpload({ token, onSessionExpired }: PhotoUploadProps) {
       setWidth('')
       setHeight('')
       setFormat('')
-      setSubscription(await fetchSubscription(token))
+      setSubscription(await fetchSubscription())
     } catch (error) {
       if (error instanceof SessionExpiredError) {
         onSessionExpired()

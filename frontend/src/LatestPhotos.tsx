@@ -1,17 +1,16 @@
 import { useEffect, useState } from 'react'
-import { API_BASE_URL, authHeaders } from './api.ts'
+import { apiFetch } from './api.ts'
 import PhotoCard from './PhotoCard.tsx'
 import type { Photo } from './photos.ts'
 
 interface LatestPhotosProps {
-  token: string
   refreshVersion: number
   onOpenPhoto: (photo: Photo) => void
-  onEdited: () => void
+  onChanged: () => void
   onSessionExpired: () => void
 }
 
-function LatestPhotos({ token, refreshVersion, onOpenPhoto, onEdited, onSessionExpired }: LatestPhotosProps) {
+function LatestPhotos({ refreshVersion, onOpenPhoto, onChanged, onSessionExpired }: LatestPhotosProps) {
   const [photos, setPhotos] = useState<Photo[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -20,7 +19,8 @@ function LatestPhotos({ token, refreshVersion, onOpenPhoto, onEdited, onSessionE
     // An older request must not overwrite the result of a newer one.
     let isCurrent = true
 
-    fetch(`${API_BASE_URL}/api/photos`, { headers: authHeaders(token) })
+    // Public, but with the session cookie: the backend then marks the user's own photos (isOwner).
+    apiFetch('/api/photos')
       .then((response) => {
         if (!response.ok) {
           throw new Error('Request failed')
@@ -47,7 +47,7 @@ function LatestPhotos({ token, refreshVersion, onOpenPhoto, onEdited, onSessionE
     return () => {
       isCurrent = false
     }
-  }, [token, refreshVersion])
+  }, [refreshVersion])
 
   return (
     <section>
@@ -59,7 +59,7 @@ function LatestPhotos({ token, refreshVersion, onOpenPhoto, onEdited, onSessionE
 
       <div className="photo-list">
         {photos.map((photo) => (
-          <PhotoCard key={photo.id} photo={photo} token={token} onOpen={onOpenPhoto} onEdited={onEdited} onSessionExpired={onSessionExpired} />
+          <PhotoCard key={photo.id} photo={photo} onOpen={onOpenPhoto} onChanged={onChanged} onSessionExpired={onSessionExpired} />
         ))}
       </div>
     </section>

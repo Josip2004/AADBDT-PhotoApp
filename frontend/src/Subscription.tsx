@@ -1,6 +1,6 @@
 import { useEffect, useState, type SubmitEvent } from 'react'
-import { API_BASE_URL, readErrorMessage, SessionExpiredError } from './api.ts'
-import { packages } from './packages.ts'
+import { apiFetch, readErrorMessage, SessionExpiredError } from './api.ts'
+import PackagePicker from './PackagePicker.tsx'
 
 interface SubscriptionInfo {
   currentPackage: string
@@ -16,10 +16,8 @@ interface SubscriptionInfo {
   canRequestChangeToday: boolean
 }
 
-async function fetchSubscription(token: string): Promise<SubscriptionInfo> {
-  const response = await fetch(`${API_BASE_URL}/api/subscription`, {
-    headers: { Authorization: `Bearer ${token}` },
-  })
+async function fetchSubscription(): Promise<SubscriptionInfo> {
+  const response = await apiFetch('/api/subscription')
 
   if (response.status === 401) {
     throw new SessionExpiredError()
@@ -43,12 +41,11 @@ function formatUtcDate(date: string) {
 }
 
 interface SubscriptionProps {
-  token: string
   // Called on 401: the login expired or is no longer valid.
   onSessionExpired: () => void
 }
 
-function Subscription({ token, onSessionExpired }: SubscriptionProps) {
+function Subscription({ onSessionExpired }: SubscriptionProps) {
   const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null)
   const [selectedPackage, setSelectedPackage] = useState('')
   const [error, setError] = useState('')
@@ -56,7 +53,7 @@ function Subscription({ token, onSessionExpired }: SubscriptionProps) {
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
-    fetchSubscription(token)
+    fetchSubscription()
       .then(setSubscription)
       .catch((error) => {
         if (error instanceof SessionExpiredError) {
@@ -65,7 +62,7 @@ function Subscription({ token, onSessionExpired }: SubscriptionProps) {
           setError('Could not load your subscription. Please try again.')
         }
       })
-  }, [token, onSessionExpired])
+  }, [onSessionExpired])
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -74,12 +71,9 @@ function Subscription({ token, onSessionExpired }: SubscriptionProps) {
     setSubmitting(true)
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/subscription/change`, {
+      const response = await apiFetch('/api/subscription/change', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ package: selectedPackage }),
       })
 
@@ -90,13 +84,13 @@ function Subscription({ token, onSessionExpired }: SubscriptionProps) {
 
       if (!response.ok) {
         setError(await readErrorMessage(response, 'Could not change the package. Please try again.'))
-        setSubscription(await fetchSubscription(token))
+        setSubscription(await fetchSubscription())
         return
       }
 
       setSuccess(`Change to ${selectedPackage} requested. The new package becomes active the following day at 00:00 UTC.`)
       setSelectedPackage('')
-      setSubscription(await fetchSubscription(token))
+      setSubscription(await fetchSubscription())
     } catch (error) {
       if (error instanceof SessionExpiredError) {
         onSessionExpired()
@@ -180,29 +174,14 @@ function Subscription({ token, onSessionExpired }: SubscriptionProps) {
           </dl>
 
           <form className="change-form" onSubmit={handleSubmit}>
-            <fieldset className="package-options" disabled={!canChange}>
-              <legend>Change to</legend>
-              {packages
-                .filter((item) => item.name !== subscription.currentPackage)
-                .map((item) => (
-                  <label
-                    key={item.name}
-                    className={`package-option package-${item.name.toLowerCase()} ${selectedPackage === item.name ? 'selected' : ''}`}
-                  >
-                    <input
-                      type="radio"
-                      name="newPackage"
-                      value={item.name}
-                      checked={selectedPackage === item.name}
-                      onChange={() => setSelectedPackage(item.name)}
-                    />
-                    <span>
-                      <strong>{item.name}</strong>
-                      <small>{item.description}</small>
-                    </span>
-                  </label>
-                ))}
-            </fieldset>
+            <PackagePicker
+              legend="Change to"
+              name="newPackage"
+              selected={selectedPackage}
+              onChange={setSelectedPackage}
+              exclude={subscription.currentPackage}
+              disabled={!canChange}
+            />
 
             {!subscription.canRequestChangeToday && (
               <p className="hint">You can request another change after 00:00 UTC.</p>

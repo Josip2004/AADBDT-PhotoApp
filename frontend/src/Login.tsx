@@ -1,7 +1,15 @@
 import { useState, type SubmitEvent } from 'react'
-import { API_BASE_URL } from './api.ts'
+import { loginWithPassword, networkErrorMessage } from './api.ts'
+import ExternalProviderButtons from './ExternalProviderButtons.tsx'
+import type { LoadOutcome } from './session.ts'
 
-function Login({ onLogin }: { onLogin: (token: string, email: string, roles: string[]) => void }) {
+interface LoginProps {
+  // Called after the server accepted the password and set the session cookie. The app loads the user through
+  // GET /api/auth/me and shows them as logged in only when that worked (BrowserSession.loadSignedInUser).
+  onSignedIn: () => Promise<LoadOutcome>
+}
+
+function Login({ onSignedIn }: LoginProps) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -19,37 +27,28 @@ function Login({ onLogin }: { onLogin: (token: string, email: string, roles: str
     setSubmitting(true)
 
     try {
-      const loginResponse = await fetch(`${API_BASE_URL}/api/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      })
+      // A wrong password is answered with 401 here; it never counts as an expired session.
+      const result = await loginWithPassword(email, password)
 
-      if (loginResponse.status === 401) {
+      if (result === 'invalid') {
         setError('Invalid email or password.')
         return
       }
 
-      if (!loginResponse.ok) {
+      if (result === 'network') {
+        setError(networkErrorMessage)
+        return
+      }
+
+      if (result === 'failed') {
         setError('Login failed. Please try again.')
         return
       }
 
-      const loginData = await loginResponse.json()
-
-      const meResponse = await fetch(`${API_BASE_URL}/api/auth/me`, {
-        headers: { Authorization: `Bearer ${loginData.accessToken}` },
-      })
-
-      if (!meResponse.ok) {
+      // 'superseded': another sign-in finished meanwhile; the app shows what happened.
+      if ((await onSignedIn()) === 'failed') {
         setError('Could not load your account. Please try again.')
-        return
       }
-
-      const user = await meResponse.json()
-      onLogin(loginData.accessToken, user.email, user.roles)
-    } catch {
-      setError('Could not reach the server. Is the backend running?')
     } finally {
       setSubmitting(false)
     }
@@ -84,6 +83,8 @@ function Login({ onLogin }: { onLogin: (token: string, email: string, roles: str
       <button type="submit" disabled={submitting}>
         {submitting ? 'Logging in...' : 'Login'}
       </button>
+
+      <ExternalProviderButtons />
     </form>
   )
 }

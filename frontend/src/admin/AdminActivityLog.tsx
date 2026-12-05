@@ -1,5 +1,5 @@
 import { useEffect, useState, type SubmitEvent } from 'react'
-import { activityActions, actorRoles, getActionLabel } from './activityActions.ts'
+import { activityActions, actorRoles, getActionLabel, getResultLabel, resultClasses } from './activityActions.ts'
 import AdminPagination from './AdminPagination.tsx'
 import { adminPageSize, errorText, formatUtc, type AdminActivity, type AdminPagedResult, type AdminRequest } from './adminApi.ts'
 
@@ -223,8 +223,8 @@ function AdminActivityLog({ request, initialUserId }: AdminActivityLogProps) {
                       )}
                     </td>
                     <td>
-                      <span className={activity.isSuccessful ? 'result-ok' : 'result-failed'}>
-                        {activity.isSuccessful ? 'Success' : 'Failed'}
+                      <span className={resultClasses[getResultLabel(activity)]}>
+                        {getResultLabel(activity)}
                       </span>
                       <small className="admin-code"> {activity.statusCode}</small>
                     </td>

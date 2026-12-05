@@ -1,5 +1,5 @@
 import { useRef, useState, type SubmitEvent } from 'react'
-import { API_BASE_URL, readErrorMessage } from './api.ts'
+import { apiFetch, readErrorMessage } from './api.ts'
 import type { Photo } from './photos.ts'
 
 // The same limit as ImageProcessor.MaxSideLength in the backend, which makes the final decision.
@@ -60,7 +60,8 @@ function saveBlob(blob: Blob, fileName: string) {
   setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
 }
 
-// Download buttons for the full-size photo view. Downloads are public, so no token is sent.
+// Download buttons for the full-size photo view. Downloads are public; apiFetch sends the session cookie
+// (if any) only so the backend can record who downloaded.
 function PhotoDownload({ photo }: { photo: Photo }) {
   const [width, setWidth] = useState('')
   const [height, setHeight] = useState('')
@@ -73,7 +74,7 @@ function PhotoDownload({ photo }: { photo: Photo }) {
   // A ref changes immediately, so a second click cannot start another download before the next render.
   const requestRunning = useRef(false)
 
-  async function download(url: string, kind: 'original' | 'processed') {
+  async function download(path: string, kind: 'original' | 'processed') {
     if (requestRunning.current) {
       return
     }
@@ -83,7 +84,7 @@ function PhotoDownload({ photo }: { photo: Photo }) {
     setDownloading(kind)
 
     try {
-      const response = await fetch(url)
+      const response = await apiFetch(path)
 
       if (response.status === 404) {
         setError('This photo or its image file no longer exists.')
@@ -156,9 +157,9 @@ function PhotoDownload({ photo }: { photo: Photo }) {
     }
 
     const query = params.toString()
-    const url = `${API_BASE_URL}/api/photos/${photo.id}/download/processed${query ? `?${query}` : ''}`
+    const path = `/api/photos/${photo.id}/download/processed${query ? `?${query}` : ''}`
 
-    void download(url, 'processed')
+    void download(path, 'processed')
   }
 
   const busy = downloading !== ''
@@ -170,7 +171,7 @@ function PhotoDownload({ photo }: { photo: Photo }) {
         <button
           type="button"
           disabled={busy}
-          onClick={() => void download(`${API_BASE_URL}/api/photos/${photo.id}/download`, 'original')}
+          onClick={() => void download(`/api/photos/${photo.id}/download`, 'original')}
         >
           {downloading === 'original' ? 'Downloading...' : 'Download original'}
         </button>
