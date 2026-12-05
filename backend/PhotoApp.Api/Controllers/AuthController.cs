@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using PhotoApp.Api.Activity;
+using PhotoApp.Api.Data;
 using PhotoApp.Api.DTOs;
 using PhotoApp.Api.Models;
 using PhotoApp.Api.Subscription;
@@ -15,15 +16,18 @@ public class AuthController : ControllerBase
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly SubscriptionService _subscriptionService;
+    private readonly AppDbContext _context;
 
     public AuthController(
         UserManager<ApplicationUser> userManager,
         SignInManager<ApplicationUser> signInManager,
-        SubscriptionService subscriptionService)
+        SubscriptionService subscriptionService,
+        AppDbContext context)
     {
         _userManager = userManager;
         _signInManager = signInManager;
         _subscriptionService = subscriptionService;
+        _context = context;
     }
 
     [HttpPost("register")]
@@ -49,6 +53,11 @@ public class AuthController : ControllerBase
             CurrentPackage = package
         };
 
+        // One transaction: the account and its User role are saved together or not at all.
+        // UserManager uses this request's AppDbContext, so both saves run inside the transaction.
+        // Leaving this method without CommitAsync (an error result or an exception) rolls everything back.
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+
         var result = await _userManager.CreateAsync(user, request.Password);
 
         if (!result.Succeeded)
@@ -58,7 +67,18 @@ public class AuthController : ControllerBase
             return BadRequest(result.Errors.Select(error => error.Description));
         }
 
-        await _userManager.AddToRoleAsync(user, "User");
+        var role = await _userManager.AddToRoleAsync(user, "User");
+
+        if (!role.Succeeded)
+        {
+            await transaction.RollbackAsync();
+            // The tracked entities would still look saved after the rollback.
+            _context.ChangeTracker.Clear();
+            ActivityContext.SetDetails(HttpContext, "Failed: the User role could not be assigned; nothing was saved");
+            return StatusCode(StatusCodes.Status500InternalServerError, "The account could not be created. Please try again.");
+        }
+
+        await transaction.CommitAsync();
 
         // The visitor is still anonymous. The new account is the target of the action.
         ActivityContext.SetTarget(HttpContext, ActivityTargets.User, user.Id);
