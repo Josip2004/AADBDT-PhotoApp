@@ -13,6 +13,7 @@
 .env
 .env.*
 !.env.example
+!.env.minio.example
 **/appsettings.Development.json
 **/appsettings.Production.json
 **/secrets.json
