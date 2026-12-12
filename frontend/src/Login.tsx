@@ -4,8 +4,6 @@ import ExternalProviderButtons from './ExternalProviderButtons.tsx'
 import type { LoadOutcome } from './session.ts'
 
 interface LoginProps {
-  // Called after the server accepted the password and set the session cookie. The app loads the user through
-  // GET /api/auth/me and shows them as logged in only when that worked (BrowserSession.loadSignedInUser).
   onSignedIn: () => Promise<LoadOutcome>
 }
 
@@ -27,7 +25,6 @@ function Login({ onSignedIn }: LoginProps) {
     setSubmitting(true)
 
     try {
-      // A wrong password is answered with 401 here; it never counts as an expired session.
       const result = await loginWithPassword(email, password)
 
       if (result === 'invalid') {
@@ -45,7 +42,6 @@ function Login({ onSignedIn }: LoginProps) {
         return
       }
 
-      // 'superseded': another sign-in finished meanwhile; the app shows what happened.
       if ((await onSignedIn()) === 'failed') {
         setError('Could not load your account. Please try again.')
       }

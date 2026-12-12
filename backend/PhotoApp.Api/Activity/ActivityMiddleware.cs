@@ -2,10 +2,6 @@ using System.Security.Claims;
 
 namespace PhotoApp.Api.Activity;
 
-// Publishes exactly one activity for every request to an endpoint marked with [LogActivity].
-// It runs around everything else (exception handler, authentication, authorization, the controller),
-// so it also records requests that end with 401, 403 or 500.
-// Requests to other addresses (CORS preflight, unknown URLs, the OpenAPI document) are not user actions and are skipped.
 public class ActivityMiddleware
 {
     private readonly RequestDelegate _next;
@@ -17,7 +13,6 @@ public class ActivityMiddleware
         _logger = logger;
     }
 
-    // ActivityPublisher is scoped, so it is passed in per request.
     public async Task InvokeAsync(HttpContext httpContext, ActivityPublisher publisher)
     {
         var attribute = httpContext.GetEndpoint()?.Metadata.GetMetadata<LogActivityAttribute>();
@@ -28,7 +23,6 @@ public class ActivityMiddleware
             return;
         }
 
-        // Read before the request runs. The exception handler clears route values when an error happens.
         var routeId = httpContext.Request.RouteValues["id"]?.ToString();
         var statusCode = StatusCodes.Status500InternalServerError;
 
@@ -39,7 +33,6 @@ public class ActivityMiddleware
         }
         finally
         {
-            // Also runs if an error escaped, which is then logged as 500.
             await PublishAsync(httpContext, publisher, attribute, routeId, statusCode);
         }
     }
@@ -51,7 +44,6 @@ public class ActivityMiddleware
             var info = ActivityContext.Get(httpContext);
             var user = httpContext.User;
 
-            // The user comes from the validated bearer token, never from the request body.
             var userId = info?.UserId ?? user.FindFirstValue(ClaimTypes.NameIdentifier);
             var actorRole = info?.ActorRole ?? GetActorRole(user);
 
@@ -70,7 +62,6 @@ public class ActivityMiddleware
         }
         catch (Exception exception)
         {
-            // The publisher already handles observer errors. This only protects the response from bugs here.
             _logger.LogError(exception, "Activity for {Action} could not be published.", attribute.Action);
         }
     }

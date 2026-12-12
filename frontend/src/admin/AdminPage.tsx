@@ -12,20 +12,14 @@ interface AdminPageProps {
   onSessionExpired: () => void
 }
 
-// The administration area: Users, Photos and Activity log.
-// It is only shown to administrators, but the backend checks the Admin role on every request,
-// so this page is a convenience and not the security boundary.
 function AdminPage({ onSessionExpired }: AdminPageProps) {
   const [section, setSection] = useState<Section>('users')
-  // The user list remembers its search and page while a user's details are open.
   const [userSearch, setUserSearch] = useState('')
   const [userPage, setUserPage] = useState(1)
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null)
-  // Filters set by the "Show photos" and "Show activity" buttons of a user.
   const [photoOwnerId, setPhotoOwnerId] = useState('')
   const [activityUserId, setActivityUserId] = useState('')
 
-  // Every admin request goes through here. An expired or invalid login (401) logs the user out once, in one place.
   const request: AdminRequest = useCallback(
     async <T,>(path: string, init?: RequestInit) => {
       try {
@@ -93,7 +87,6 @@ function AdminPage({ onSessionExpired }: AdminPageProps) {
         />
       )}
 
-      {/* The key starts the list again with the new filter when a user's button sets it. */}
       {section === 'photos' && <AdminPhotos key={photoOwnerId} request={request} initialOwnerId={photoOwnerId} />}
       {section === 'activity' && <AdminActivityLog key={activityUserId} request={request} initialUserId={activityUserId} />}
     </section>

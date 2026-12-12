@@ -9,7 +9,6 @@ function PhotoModal({ photo, onClose }: { photo: Photo; onClose: () => void }) {
   const dialog = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    // Remember the thumbnail first, so the keyboard focus can return to it after closing.
     const previouslyFocused = document.activeElement as HTMLElement | null
     closeButton.current?.focus()
 
@@ -18,7 +17,6 @@ function PhotoModal({ photo, onClose }: { photo: Photo; onClose: () => void }) {
         onClose()
       }
 
-      // Tab moves only between the controls of this window: after the last one it goes back to the first.
       if (event.key === 'Tab') {
         const controls = Array.from(
           dialog.current?.querySelectorAll<HTMLElement>('button, input, select') ?? [],
@@ -47,7 +45,6 @@ function PhotoModal({ photo, onClose }: { photo: Photo; onClose: () => void }) {
     }
   }, [onClose])
 
-  // A click anywhere except on the image or the download panel closes the photo.
   function handleOverlayClick(event: MouseEvent<HTMLDivElement>) {
     const target = event.target as HTMLElement
 
@@ -70,7 +67,6 @@ function PhotoModal({ photo, onClose }: { photo: Photo; onClose: () => void }) {
 
       <p className="photo-modal-caption">{photo.description}</p>
 
-      {/* Old text-only photos have no image file, so there is nothing to download. */}
       {photo.imageUrl && <PhotoDownload photo={photo} />}
     </div>
   )

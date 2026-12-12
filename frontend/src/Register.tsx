@@ -55,7 +55,6 @@ function Register() {
         return
       }
 
-      // For rejected registrations, the backend returns a list of readable messages.
       const data = response.status === 400 ? await response.json().catch(() => null) : null
       setError(Array.isArray(data) ? data.join(' ') : 'Registration failed. Please try again.')
     } catch {

@@ -1,4 +1,3 @@
-// Matches PhotoResponse in the backend. The nullable fields are null on old text-only photos.
 export interface Photo {
   id: number
   description: string
@@ -11,7 +10,6 @@ export interface Photo {
   isOwner: boolean
 }
 
-// Matches PhotoSearchResponse in the backend.
 export interface PhotoSearchResult {
   items: Photo[]
   page: number
@@ -20,7 +18,6 @@ export interface PhotoSearchResult {
   totalPages: number
 }
 
-// Turns "sunset, #beach" into one value for each hashtag. The backend cleans them up further.
 export function parseHashtags(text: string) {
   return text
     .split(',')
@@ -28,7 +25,6 @@ export function parseHashtags(text: string) {
     .filter((hashtag) => hashtag !== '')
 }
 
-// Decimal units, the same as the package limits: 1 MB = 1,000,000 bytes.
 export function formatFileSize(bytes: number) {
   if (bytes < 1_000_000) {
     return `${(bytes / 1000).toFixed(1)} KB`
@@ -37,7 +33,6 @@ export function formatFileSize(bytes: number) {
   return `${(bytes / 1_000_000).toFixed(2)} MB`
 }
 
-// The backend sends UTC. The user sees their own local date and time.
 export function formatDateTime(date: string) {
   return new Date(date).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 }

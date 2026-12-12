@@ -25,12 +25,10 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
     {
         base.OnModelCreating(builder);
 
-        // Existing users get FREE when the column is added.
         builder.Entity<ApplicationUser>()
             .Property(user => user.CurrentPackage)
             .HasDefaultValue("FREE");
 
-        // Deleting a user keeps their photos, but without an owner.
         builder.Entity<Photo>()
             .HasOne<ApplicationUser>()
             .WithMany()
@@ -54,23 +52,18 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             .WithMany()
             .HasForeignKey(link => link.HashtagId);
 
-        // Upload history belongs to a user. PhotoId has no foreign key on purpose,
-        // because the history must stay when the photo is deleted.
         builder.Entity<UploadHistory>()
             .HasOne<ApplicationUser>()
             .WithMany()
             .HasForeignKey(history => history.UserId);
 
-        // Daily usage is counted with: WHERE UserId = ... AND UploadedAtUtc >= today.
         builder.Entity<UploadHistory>()
             .HasIndex(history => new { history.UserId, history.UploadedAtUtc });
 
-        // Each photo is counted once. This also stops the migration backfill from adding a photo twice.
         builder.Entity<UploadHistory>()
             .HasIndex(history => history.PhotoId)
             .IsUnique();
 
-        // The activity log has no foreign keys, so deleting a user or a photo never deletes its history.
         builder.Entity<ActivityLog>(entity =>
         {
             entity.Property(activity => activity.UserId).HasMaxLength(450);
@@ -80,7 +73,6 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             entity.Property(activity => activity.TargetId).HasMaxLength(450);
             entity.Property(activity => activity.Details).HasMaxLength(ActivityEvent.MaxDetailsLength);
 
-            // The admin list is sorted by time and filtered by user or action.
             entity.HasIndex(activity => activity.TimestampUtc);
             entity.HasIndex(activity => new { activity.UserId, activity.TimestampUtc });
             entity.HasIndex(activity => new { activity.Action, activity.TimestampUtc });

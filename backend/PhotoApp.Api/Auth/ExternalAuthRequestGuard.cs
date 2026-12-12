@@ -2,13 +2,6 @@ using System.Net.Http.Headers;
 
 namespace PhotoApp.Api.Auth;
 
-// The checks every external sign-in POST must pass before its cookie is even read (used from Step 9A.4).
-//   - POST only
-//   - an Origin header that is exactly the frontend origin. Browsers always send Origin with a cross-origin
-//     POST, and a page on another site cannot fake it. A missing Origin is refused as well.
-//   - Content-Type application/json (optionally with charset=utf-8). An HTML form cannot send that type
-//     without a CORS preflight, which only the frontend origin passes.
-// Together with SameSite=Lax on the cookie this is the CSRF protection for those endpoints.
 public static class ExternalAuthRequestGuard
 {
     public static ExternalRequestProblem Check(HttpRequest request, string frontendOrigin)

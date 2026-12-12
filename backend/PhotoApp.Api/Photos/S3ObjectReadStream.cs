@@ -2,12 +2,6 @@ using Amazon.S3.Model;
 
 namespace PhotoApp.Api.Photos;
 
-// The stream S3PhotoStorage.OpenReadAsync returns. It reads the object straight from the S3 response (nothing is
-// loaded into memory first) and OWNS that response. Disposing this stream disposes the response exactly once; the
-// response in turn disposes its own ResponseStream (the SDK's GetObjectResponse owns it), which releases the HTTP
-// connection. So the underlying stream is never disposed twice. The caller owns this stream, as the reader contract says.
-// It can only be read forward, like a network stream; the existing callers (File(...) and the image processor) only
-// read it from the beginning to the end.
 public sealed class S3ObjectReadStream : Stream
 {
     private readonly GetObjectResponse _response;
@@ -41,7 +35,6 @@ public sealed class S3ObjectReadStream : Stream
 
     protected override void Dispose(bool disposing)
     {
-        // Only the first call releases the response (Dispose and DisposeAsync both end here).
         if (disposing && Interlocked.Exchange(ref _disposed, 1) == 0)
         {
             _response.Dispose();

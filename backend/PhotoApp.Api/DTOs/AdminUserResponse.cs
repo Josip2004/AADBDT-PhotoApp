@@ -1,7 +1,5 @@
 namespace PhotoApp.Api.DTOs;
 
-// Only the fields an administrator needs. Password hashes, security stamps
-// and other internal Identity values are never selected.
 public class AdminUserResponse
 {
     public string Id { get; set; } = "";

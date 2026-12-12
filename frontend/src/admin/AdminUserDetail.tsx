@@ -14,12 +14,9 @@ interface AdminUserDetailProps {
   onShowActivity: (userId: string) => void
 }
 
-// One user's details: change the email, change the package, and see the statistics.
-// Roles, passwords and deleting users are deliberately not offered.
 function AdminUserDetail({ request, userId, onBack, onShowPhotos, onShowActivity }: AdminUserDetailProps) {
   const [user, setUser] = useState<AdminUser | null>(null)
   const [loadError, setLoadError] = useState('')
-  // Goes up after each successful change, so the statistics are loaded again.
   const [statisticsVersion, setStatisticsVersion] = useState(0)
 
   const [email, setEmail] = useState('')
@@ -48,14 +45,11 @@ function AdminUserDetail({ request, userId, onBack, onShowPhotos, onShowActivity
     }
   }, [request, userId])
 
-  // Called when the admin starts something new (types, chooses, saves or confirms), so a message
-  // about an earlier change in either panel is never shown next to the new operation.
   function clearMessages() {
     setEmailMessage(noMessage)
     setPackageMessage(noMessage)
   }
 
-  // Both admin changes answer with the updated user, so the page shows the saved values.
   function applyChange(updated: AdminUser) {
     setUser(updated)
     setEmail(updated.email)
@@ -72,7 +66,6 @@ function AdminUserDetail({ request, userId, onBack, onShowPhotos, onShowActivity
       return
     }
 
-    // The backend checks the format and whether the email is free.
     setSavingEmail(true)
 
     try {

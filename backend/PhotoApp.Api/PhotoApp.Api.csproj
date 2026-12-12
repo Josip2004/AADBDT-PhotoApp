@@ -4,7 +4,6 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <!-- Only an ID. The OAuth client secrets are stored outside the repository with "dotnet user-secrets". -->
     <UserSecretsId>a476c40b-299a-470a-95d4-3a0dec032fdb</UserSecretsId>
   </PropertyGroup>
 

@@ -6,7 +6,6 @@ interface AdminPaginationProps {
   onPageChange: (page: number) => void
 }
 
-// Previous / Next buttons used under every admin list. Uses the same styles as the photo search.
 function AdminPagination({ page, totalPages, disabled, label, onPageChange }: AdminPaginationProps) {
   if (totalPages <= 1) {
     return null

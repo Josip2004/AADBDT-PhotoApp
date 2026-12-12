@@ -8,10 +8,6 @@ using PhotoApp.Api.Subscription;
 
 namespace PhotoApp.Api.Admin;
 
-// Command pattern: the Client.
-// Creates each concrete command and gives it its receivers (the objects that do the real work).
-// The controller only says which command it wants, so it does not need to know the receivers.
-// Adding a command means adding one class and one method here. Existing commands do not change.
 public class AdminCommandFactory
 {
     private readonly UserManager<ApplicationUser> _userManager;

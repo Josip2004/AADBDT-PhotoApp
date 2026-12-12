@@ -2,12 +2,8 @@ import { useEffect, useState } from 'react'
 import { fetchProviders, startAddress } from './externalAuth.ts'
 import type { Provider } from './externalAuthStatus.ts'
 
-// "Continue with Google / GitHub" on the login and registration pages.
-// Shows only the providers the backend has enabled, and nothing at all when there are none or the
-// request fails. A click is a normal page navigation to the backend, which sends the browser on to the provider.
 function ExternalProviderButtons() {
   const [providers, setProviders] = useState<Provider[]>([])
-  // After the first click the buttons stay disabled, so a double click cannot start two sign-ins.
   const [leaving, setLeaving] = useState(false)
 
   useEffect(() => {
@@ -20,8 +16,6 @@ function ExternalProviderButtons() {
     }
   }, [])
 
-  // Coming back with the browser's Back button can restore this page from the cache with the buttons
-  // still disabled; enable them again.
   useEffect(() => {
     function handlePageShow(event: PageTransitionEvent) {
       if (event.persisted) setLeaving(false)
@@ -66,7 +60,6 @@ function ExternalProviderButtons() {
   )
 }
 
-// The "G" logo in Google's colours (decorative: the button text names the provider).
 function GoogleIcon() {
   return (
     <svg className="provider-icon" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
@@ -78,7 +71,6 @@ function GoogleIcon() {
   )
 }
 
-// The GitHub mark (decorative).
 function GitHubIcon() {
   return (
     <svg className="provider-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">

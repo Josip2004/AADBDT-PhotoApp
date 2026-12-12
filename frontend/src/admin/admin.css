@@ -1,5 +1,3 @@
-/* Administration area. Uses the colours and shapes of App.css, so it looks like the rest of the app. */
-
 .admin-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -35,7 +33,6 @@
   outline-offset: 1px;
 }
 
-/* Filter and search forms */
 .admin-filter-form {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -75,7 +72,6 @@
   margin: 0;
 }
 
-/* Buttons */
 .admin-page button {
   font: inherit;
 }
@@ -150,9 +146,7 @@
   margin-top: 12px;
 }
 
-/* Tables. Wide tables scroll inside their box on small screens, never the whole page. */
 .admin-table-wrapper {
-  /* relative: the hidden "Actions" header text is positioned inside this box, so it cannot widen the page. */
   position: relative;
   overflow-x: auto;
   border: 1px solid var(--border);
@@ -186,7 +180,6 @@
   border-bottom: none;
 }
 
-/* Below these widths the table scrolls inside its box instead of squeezing the text into narrow columns. */
 .admin-table {
   min-width: 640px;
 }
@@ -249,7 +242,6 @@
   white-space: nowrap;
 }
 
-/* User details */
 .admin-panel,
 .stat-card {
   padding: 16px 20px;
@@ -326,7 +318,6 @@
   font-size: 14px;
 }
 
-/* Statistics */
 .admin-statistics {
   margin-top: 8px;
 }
@@ -386,7 +377,6 @@
   font-weight: 600;
 }
 
-/* Phones */
 @media (max-width: 600px) {
   .admin-filter-form {
     padding: 16px;

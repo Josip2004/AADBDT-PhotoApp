@@ -9,16 +9,12 @@ interface AdminPhotoCardProps {
   request: AdminRequest
   onOpen: (photo: AdminPhoto) => void
   onFilterByOwner: (ownerId: string) => void
-  // The error of the last failed delete of this photo, or ''.
   error: string
-  // Edit or Delete was clicked: the list clears its old messages.
   onActionStart: () => void
   onFailed: (error: string) => void
   onChanged: (deleted: boolean) => void
 }
 
-// One photo in the admin list, with Edit and Delete.
-// Editing reuses the normal PhotoEditForm, but saves through the admin endpoint.
 function AdminPhotoCard({ photo, request, onOpen, onFilterByOwner, error, onActionStart, onFailed, onChanged }: AdminPhotoCardProps) {
   const [imageFailed, setImageFailed] = useState(false)
   const [editing, setEditing] = useState(false)

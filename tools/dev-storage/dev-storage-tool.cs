@@ -3,35 +3,6 @@
 #:property NoWarn=NU1903
 #:property PublishAot=false
 
-// Development storage tool: copies photos between the local uploads folder and the development MinIO bucket.
-// It is a helper for regular development, not part of the application, and never runs in tests.
-//
-// Run it from anywhere inside the repository:
-//   dotnet run --file tools/dev-storage/dev-storage-tool.cs <command>
-//
-// Commands:
-//   create-bucket  creates the private bucket "photoapp" if it does not exist, then checks that it is private
-//   plan           read-only: lists the local files with SHA-256 and says what "copy" would do
-//   copy           uploads local files that are not in the bucket yet, under exactly the same key
-//   verify         read-only: every local file must be in the bucket with the same SHA-256
-//   copy-to-local  downloads objects that are not in the local folder yet, under exactly the same file name
-//
-// Safety rules:
-//   - Only the development MinIO on http://127.0.0.1:9000 and the bucket "photoapp". The settings are read from the
-//     same place as the application (User Secrets of PhotoApp.Api, then environment variables) and must name exactly
-//     this endpoint and bucket, or the tool stops before the first request.
-//   - Nothing is ever overwritten: uploads are conditional (If-None-Match: *), and local files are created only when
-//     the name is free. An existing file with the same SHA-256 is reported as "identical", a different one as a
-//     "conflict"; both are left untouched.
-//   - Nothing is ever deleted, neither local files nor S3 objects. (copy-to-local removes only its own temporary
-//     download in the system temp folder.)
-//   - Only flat keys that the application itself accepts (PhotoFileNames) with a .jpg, .jpeg, .png or .bmp extension.
-//     Folders, symbolic links and junctions in the uploads folder are refused, and "copy" then copies nothing.
-//   - Contents are compared by SHA-256 of the whole file, never by size or ETag.
-//   - No database access. Credentials are never printed.
-//
-// Exit codes: 0 everything fine, 1 wrong usage, 2 refused or failed, 3 finished but with conflicts or differences.
-
 using System.Net;
 using System.Security.Cryptography;
 using Amazon.Runtime;
@@ -41,7 +12,7 @@ using PhotoApp.Api.Photos;
 
 const string Endpoint = "http://127.0.0.1:9000";
 const string Bucket = "photoapp";
-const string UserSecretsId = "a476c40b-299a-470a-95d4-3a0dec032fdb"; // the UserSecretsId of PhotoApp.Api.csproj
+const string UserSecretsId = "a476c40b-299a-470a-95d4-3a0dec032fdb";
 const string Usage = "usage: dotnet run --file tools/dev-storage/dev-storage-tool.cs create-bucket | plan | copy | verify | copy-to-local";
 
 string[] commands = ["create-bucket", "plan", "copy", "verify", "copy-to-local"];
@@ -69,20 +40,15 @@ try
 }
 catch (Exception error) when (error is InvalidOperationException or PhotoStorageConfigurationException)
 {
-    // Our own messages: they never contain configured values.
     Console.WriteLine($"REFUSED: {error.Message}");
     return 2;
 }
 catch (Exception error) when (error is AmazonServiceException or AmazonClientException or HttpRequestException or IOException)
 {
-    // Only the type and the S3 error code: SDK messages may contain addresses or request details.
     var code = error is AmazonServiceException s3 ? $" {s3.ErrorCode} {(int)s3.StatusCode}" : "";
     Console.WriteLine($"FAILED: {error.GetType().Name}{code}. Is photoapp-minio running? Nothing was deleted.");
     return 2;
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Commands
 
 static async Task<int> CreateBucket(IAmazonS3 client)
 {
@@ -173,13 +139,12 @@ static async Task<int> Copy(IAmazonS3 client, string uploads)
                     Key = file.Key,
                     InputStream = content,
                     ContentType = file.ContentType,
-                    IfNoneMatch = "*", // the server refuses the upload if the key already exists: no overwrite
+                    IfNoneMatch = "*",
                 });
                 stored = true;
             }
             catch (AmazonS3Exception error) when (error.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict)
             {
-                // The object appeared after the listing; it is compared below and never overwritten.
             }
         }
 
@@ -189,7 +154,6 @@ static async Task<int> Copy(IAmazonS3 client, string uploads)
         {
             if (objectSha != file.Sha256)
             {
-                // Also catches a local file that changed after it was scanned. Nothing is deleted.
                 throw new InvalidOperationException($"{file.Key}: the uploaded object does not match the scanned local file; stopping");
             }
 
@@ -270,7 +234,6 @@ static async Task<int> CopyToLocal(IAmazonS3 client, string uploads)
             continue;
         }
 
-        // A valid key is one flat file name, so the target is always directly inside the uploads folder.
         var target = Path.Combine(uploads, key);
 
         if (Directory.Exists(target))
@@ -292,7 +255,6 @@ static async Task<int> CopyToLocal(IAmazonS3 client, string uploads)
             }
         }
 
-        // The local file existed (or appeared meanwhile): compare, never overwrite.
         if (await Sha256OfFile(target) == await Sha256OfObject(client, key))
         {
             identical++;
@@ -309,11 +271,6 @@ static async Task<int> CopyToLocal(IAmazonS3 client, string uploads)
     return conflicts == 0 && refusedKeys == 0 ? 0 : 3;
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Configuration and the S3 client
-
-// The uploads folder of the application: backend/PhotoApp.Api/uploads in this repository. The folder and its parents
-// inside the repository must be real folders (no symbolic link or junction).
 static string FindUploadsFolder()
 {
     var repository = new DirectoryInfo(Directory.GetCurrentDirectory());
@@ -347,11 +304,8 @@ static string FindUploadsFolder()
     return uploads.FullName;
 }
 
-// Reads the S3 settings exactly like the application (S3StorageCreator.ReadSettings checks every value and refuses
-// incomplete credentials), then requires the development endpoint and bucket. Values are never printed.
 static AmazonS3Client CreateDevelopmentClient()
 {
-    // The AWS settings of this computer (AWS_* variables, profiles, instance metadata) must not change anything.
     foreach (var name in Environment.GetEnvironmentVariables().Keys.Cast<string>().Where(k => k.StartsWith("AWS_", StringComparison.OrdinalIgnoreCase)).ToList())
     {
         Environment.SetEnvironmentVariable(name, null);
@@ -392,7 +346,6 @@ static AmazonS3Client CreateDevelopmentClient()
 
     var client = S3StorageCreator.CreateClient(settings);
 
-    // Last check before any request: the SDK really sends to the development endpoint and bucket.
     var resolved = client.DetermineServiceOperationEndpoint(new GetObjectRequest { BucketName = Bucket, Key = "check.png" }).URL;
 
     if (!resolved.StartsWith($"{Endpoint}/{Bucket}/", StringComparison.Ordinal))
@@ -404,7 +357,6 @@ static AmazonS3Client CreateDevelopmentClient()
     return client;
 }
 
-// The bucket must exist, have no bucket policy, and refuse a request without credentials.
 static async Task EnsurePrivateBucket(IAmazonS3 client)
 {
     var buckets = await client.ListBucketsAsync();
@@ -414,9 +366,6 @@ static async Task EnsurePrivateBucket(IAmazonS3 client)
         throw new InvalidOperationException($"the bucket {Bucket} does not exist; run create-bucket first");
     }
 
-    // No policy means only requests with credentials are allowed. MinIO answers 404 NoSuchBucketPolicy; this SDK
-    // version does not throw for it but returns the 404 with the error document as "policy" text, so the status code
-    // decides. (The exception is also accepted, in case another SDK version throws.)
     try
     {
         var policy = await client.GetBucketPolicyAsync(new GetBucketPolicyRequest { BucketName = Bucket });
@@ -441,15 +390,11 @@ static async Task EnsurePrivateBucket(IAmazonS3 client)
     Console.WriteLine($"bucket {Bucket} is private (no bucket policy, anonymous listing refused with 403)");
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Local files, objects and checksums
-
 static async Task<(List<LocalFile> Files, List<string> Refused)> ScanLocalFolder(string uploads)
 {
     var files = new List<LocalFile>();
     var refused = new List<string>();
 
-    // Hidden and system entries are included on purpose: everything in the folder is checked.
     var options = new EnumerationOptions { AttributesToSkip = 0, RecurseSubdirectories = false, IgnoreInaccessible = false };
 
     foreach (var entry in new DirectoryInfo(uploads).EnumerateFileSystemInfos("*", options))
@@ -500,8 +445,6 @@ static async Task<HashSet<string>> ListObjectKeys(IAmazonS3 client)
     return keys;
 }
 
-// Downloads to a temporary file first and copies it into place only if the name is still free (no overwrite), so a
-// failed download never leaves a broken photo file in the uploads folder. Returns false if the name was taken.
 static async Task<bool> DownloadToNewFile(IAmazonS3 client, string key, string target)
 {
     var temporaryFolder = Directory.CreateTempSubdirectory("photoapp-dev-storage-");
@@ -533,7 +476,6 @@ static async Task<bool> DownloadToNewFile(IAmazonS3 client, string key, string t
     }
     finally
     {
-        // Only the tool's own temporary download is removed.
         temporaryFolder.Delete(recursive: true);
     }
 }
@@ -563,7 +505,6 @@ static bool IsLink(FileSystemInfo entry) => entry.Attributes.HasFlag(FileAttribu
 
 static bool IsThumbnail(string key) => key.EndsWith("_thumb.jpg", StringComparison.Ordinal);
 
-// The same content types the application uses for its formats (ImageProcessor.GetMimeType).
 static string? ContentTypeFor(string key) => Path.GetExtension(key).ToLowerInvariant() switch
 {
     ".jpg" or ".jpeg" => "image/jpeg",

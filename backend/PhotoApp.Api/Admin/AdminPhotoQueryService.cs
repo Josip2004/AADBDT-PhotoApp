@@ -6,8 +6,6 @@ using PhotoApp.Api.Photos;
 
 namespace PhotoApp.Api.Admin;
 
-// Read-only photo queries for administrators. Unlike the public gallery,
-// the result also shows the owner and the stored file size, but never the storage path.
 public class AdminPhotoQueryService
 {
     private const int MaxOwnerIdLength = 450;
@@ -60,7 +58,6 @@ public class AdminPhotoQueryService
         return await ToResponses(PhotoQueryService.WithCurrentAuthor(_context, _context.Photos.Where(photo => photo.Id == photoId))).FirstOrDefaultAsync();
     }
 
-    // The author is the same name the public gallery shows (see PhotoQueryService.WithCurrentAuthor).
     private IQueryable<AdminPhotoResponse> ToResponses(IQueryable<PhotoWithAuthor> query)
     {
         return query.Select(item => new AdminPhotoResponse

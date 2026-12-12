@@ -7,17 +7,13 @@ interface Filters {
   userId: string
   action: string
   actorRole: string
-  // 'true', 'false' or '' for all results.
   isSuccessful: string
-  // yyyy-mm-dd, a whole day in UTC.
   dateFrom: string
   dateTo: string
 }
 
 const emptyFilters: Filters = { userId: '', action: '', actorRole: '', isSuccessful: '', dateFrom: '', dateTo: '' }
 
-// Only filled-in filters are sent, with the original action value (for example "photo.upload").
-// Dates are sent without a time. The backend reads them as UTC and includes the whole "to" day.
 function toParams(filters: Filters, page: number) {
   const params = new URLSearchParams({ page: String(page), pageSize: String(adminPageSize) })
 
@@ -30,7 +26,6 @@ function toParams(filters: Filters, page: number) {
   return params
 }
 
-// Who did the action. Anonymous visitors and the application itself have no user.
 function Actor({ activity }: { activity: AdminActivity }) {
   if (!activity.userId) {
     return <span className="admin-muted">{activity.actorRole === 'System' ? 'The application (System)' : 'Anonymous visitor'}</span>
@@ -50,11 +45,8 @@ interface AdminActivityLogProps {
   initialUserId: string
 }
 
-// The read-only activity log, newest first, with filters.
-// "Actor" is who did the action; "Target" is the user or photo it was done to.
 function AdminActivityLog({ request, initialUserId }: AdminActivityLogProps) {
   const [form, setForm] = useState<Filters>({ ...emptyFilters, userId: initialUserId })
-  // The submitted filters, so Next and Previous ignore unsubmitted changes in the form.
   const [filters, setFilters] = useState<Filters>({ ...emptyFilters, userId: initialUserId })
   const [page, setPage] = useState(1)
   const [result, setResult] = useState<AdminPagedResult<AdminActivity> | null>(null)

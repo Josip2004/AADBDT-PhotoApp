@@ -6,32 +6,10 @@ using Microsoft.Extensions.Configuration.Json;
 
 namespace PhotoApp.Api.Photos;
 
-// Factory Method pattern: the concrete creator for Amazon S3 (or an S3-compatible service).
-// It is the only class that knows the S3 settings and how an S3 client is built. It checks the settings, builds ONE
-// client, and creates the concrete product, an S3PhotoStorage, which then owns that client.
-//
-// Settings (section Storage:S3):
-//   BucketName       required. The bucket must already exist; the application never creates it. It must belong to
-//                    this application alone: nobody else may write to it or delete from it (see S3PhotoStorage).
-//   Region           required, for example "eu-central-1". Also the signing region for a ServiceUrl.
-//   ServiceUrl       optional. Only for an S3-compatible service; without it the AWS endpoint of the Region is used,
-//                    always with HTTPS. Plain HTTP is only accepted for an endpoint on this computer (loopback).
-//   ForcePathStyle   optional, "true" or "false" (default false). S3-compatible test services usually need true.
-//   AccessKeyId      required, together with SecretAccessKey. Both must be set, or the application does not start.
-//   SecretAccessKey  required, together with AccessKeyId.
-// The two keys must come from environment variables (Storage__S3__AccessKeyId, Storage__S3__SecretAccessKey) or from
-// "dotnet user-secrets" during development; they are refused in appsettings files. Credentials are always explicit:
-// the SDK's own search (AWS profiles, AWS_* credential variables, EC2 instance metadata) is never used.
-//
-// Checking writes nothing and sends nothing: the bucket is not contacted at startup. Whether S3 is reachable and the
-// keys are accepted only shows at the first real request (configuration check != service availability).
-// No error message repeats a configured value.
 public sealed class S3StorageCreator : PhotoStorageCreator
 {
     public const string Section = "Storage:S3";
 
-    // Bounded waiting: one request may take at most 60 seconds (uploads are at most about 30 MB), and the SDK
-    // retries a failed request at most twice. No retry logic of our own.
     public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(60);
     public const int MaxRetries = 2;
 
@@ -51,7 +29,6 @@ public sealed class S3StorageCreator : PhotoStorageCreator
 
     public override string ProviderName => StorageProviderSettings.S3;
 
-    // The checked S3 settings. Only this creator and its tests see them.
     public sealed record Settings(string BucketName, string Region, Uri? ServiceUrl, bool ForcePathStyle, string AccessKeyId, string SecretAccessKey);
 
     protected override IPhotoStorage CreateStorage()
@@ -61,20 +38,17 @@ public sealed class S3StorageCreator : PhotoStorageCreator
 
         try
         {
-            // From here on the storage owns the client and releases it when it is disposed.
             var storage = new S3PhotoStorage(client, settings.BucketName, _loggerFactory.CreateLogger<S3PhotoStorage>());
             _logger.LogInformation("S3 storage endpoint: {S3Endpoint}", DescribeEndpoint(settings));
             return storage;
         }
         catch
         {
-            // Nothing owns the client yet, so it is released here and not leaked.
             client.Dispose();
             throw;
         }
     }
 
-    // Checks every S3 setting and throws PhotoStorageConfigurationException for the first problem.
     public static Settings ReadSettings(IConfiguration configuration)
     {
         var bucketName = Required(configuration, "BucketName").Trim();
@@ -98,9 +72,6 @@ public sealed class S3StorageCreator : PhotoStorageCreator
         return new Settings(bucketName, region, serviceUrl, forcePathStyle, accessKeyId, secretAccessKey);
     }
 
-    // The client the storage uses for its whole life. Every value that matters is set here explicitly, so settings
-    // in AWS_* environment variables or AWS config files cannot change the endpoint, the retries or the timeouts.
-    // Building the client sends nothing.
     public static AmazonS3Client CreateClient(Settings settings)
     {
         var config = new AmazonS3Config
@@ -110,7 +81,6 @@ public sealed class S3StorageCreator : PhotoStorageCreator
             MaxErrorRetry = MaxRetries,
             RetryMode = RequestRetryMode.Standard,
             DefaultConfigurationMode = DefaultConfigurationMode.Standard,
-            // AWS_ENDPOINT_URL and endpoint_url in AWS config files are ignored: only ServiceUrl can change the endpoint.
             IgnoreConfiguredEndpointUrls = true,
             UseHttp = false,
             UseDualstackEndpoint = false,
@@ -127,11 +97,9 @@ public sealed class S3StorageCreator : PhotoStorageCreator
             config.RegionEndpoint = RegionEndpoint.GetBySystemName(settings.Region);
         }
 
-        // Explicit credentials: the SDK never looks for credentials anywhere else.
         return new AmazonS3Client(new BasicAWSCredentials(settings.AccessKeyId, settings.SecretAccessKey), config);
     }
 
-    // For the startup log: what kind of endpoint is used, never its address.
     public static string DescribeEndpoint(Settings settings)
     {
         if (settings.ServiceUrl is null)
@@ -142,7 +110,6 @@ public sealed class S3StorageCreator : PhotoStorageCreator
         return settings.ServiceUrl.Scheme == Uri.UriSchemeHttps ? "custom endpoint (HTTPS)" : "custom endpoint on this computer (HTTP)";
     }
 
-    // AWS rules for general purpose buckets, slightly simplified.
     public static bool IsValidBucketName(string name)
     {
         if (name.Length is < 3 or > 63 || !char.IsAsciiLetterLower(name[0]) && !char.IsAsciiDigit(name[0])
@@ -156,7 +123,6 @@ public sealed class S3StorageCreator : PhotoStorageCreator
             return false;
         }
 
-        // No "..", no ".-" or "-." , not shaped like an IP address, and no prefixes or suffixes AWS reserves.
         if (name.Contains("..") || name.Contains(".-") || name.Contains("-.") || Regex.IsMatch(name, @"^\d+\.\d+\.\d+\.\d+$"))
         {
             return false;
@@ -195,8 +161,6 @@ public sealed class S3StorageCreator : PhotoStorageCreator
             throw Invalid("ServiceUrl", "must be only scheme, host and port (no path, query or fragment)");
         }
 
-        // Plain HTTP would send every photo and request unencrypted, so it is only accepted when the traffic never
-        // leaves this computer: a local development or isolated test service.
         if (url.Scheme == Uri.UriSchemeHttp && !url.IsLoopback)
         {
             throw Invalid("ServiceUrl", "uses plain HTTP, which is only allowed for an endpoint on this computer (localhost or 127.0.0.1); use HTTPS");
@@ -233,14 +197,12 @@ public sealed class S3StorageCreator : PhotoStorageCreator
                 $"{Section}:AccessKeyId and {Section}:SecretAccessKey are not set. Set both (environment variables or user secrets).");
         }
 
-        // Half a credential pair is always a mistake; it is never completed from anywhere else.
         if (accessKeyId is null || secretAccessKey is null)
         {
             throw new PhotoStorageConfigurationException(
                 $"Only one of {Section}:AccessKeyId and {Section}:SecretAccessKey is set. Set both, or neither for another provider.");
         }
 
-        // A space or line break is a copy mistake; a credential is never trimmed or changed.
         if (accessKeyId.Length is < 3 or > 128 || accessKeyId.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
         {
             throw Invalid("AccessKeyId", "is not a valid access key id (3 to 128 characters, no spaces)");
@@ -260,8 +222,6 @@ public sealed class S3StorageCreator : PhotoStorageCreator
         return (accessKeyId, secretAccessKey);
     }
 
-    // True if an appsettings*.json file contains the setting (the committed configuration files). User secrets and
-    // environment variables are other configuration sources and are allowed.
     private static bool ComesFromAppSettingsFile(IConfiguration configuration, string name)
     {
         if (configuration is not IConfigurationRoot root)

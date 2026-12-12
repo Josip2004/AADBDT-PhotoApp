@@ -12,6 +12,5 @@ public class PhotoUploadRequest
 
     public int? Height { get; set; }
 
-    // JPG, PNG or BMP. When missing, the original format is kept.
     public string? Format { get; set; }
 }

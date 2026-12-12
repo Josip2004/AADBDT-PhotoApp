@@ -1,5 +1,3 @@
-// Readable names for the action values saved by the backend (ActivityActions.cs).
-// Only the label is for people. Filters always send the original value, for example "photo.upload".
 export const activityActions: { value: string; label: string }[] = [
   { value: 'auth.register', label: 'Register' },
   { value: 'auth.login', label: 'Log in' },
@@ -34,8 +32,6 @@ export const activityActions: { value: string; label: string }[] = [
 
 export const actorRoles = ['Anonymous', 'User', 'Admin', 'System']
 
-// The Result column. A Google/GitHub step that only named the next step (for example "registration required")
-// is saved as not successful with an HTTP 2xx status: it is neither a completed login nor an error.
 export const resultClasses: Record<string, string> = {
   Success: 'result-ok',
   'Not completed': 'result-pending',
@@ -48,7 +44,6 @@ export function getResultLabel(activity: { action: string; isSuccessful: boolean
   return isExternalStep && activity.statusCode >= 200 && activity.statusCode < 300 ? 'Not completed' : 'Failed'
 }
 
-// An action without a label (for example a newer backend) is shown with its original value.
 export function getActionLabel(value: string) {
   return activityActions.find((action) => action.value === value)?.label ?? value
 }

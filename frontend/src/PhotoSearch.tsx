@@ -19,7 +19,6 @@ interface SearchRequest {
   page: number
 }
 
-// The form asks for megabytes, but the backend expects bytes.
 function megabytesToBytes(value: string) {
   return Math.round(Number(value) * 1_000_000)
 }
@@ -44,8 +43,6 @@ function getFilterError(filters: Filters) {
   return ''
 }
 
-// Only filled-in filters are sent. Dates cover whole days in the user's own time zone,
-// so they match the local dates shown on the photo cards.
 function toSearchParams(filters: Filters) {
   const params = new URLSearchParams()
 
@@ -85,21 +82,17 @@ interface PhotoSearchProps {
 
 function PhotoSearch({ refreshVersion, onOpenPhoto, onChanged, onSessionExpired }: PhotoSearchProps) {
   const [filters, setFilters] = useState(emptyFilters)
-  // The submitted search, so Next and Previous ignore unsubmitted changes in the form.
   const [searchRequest, setSearchRequest] = useState<SearchRequest | null>(null)
   const [result, setResult] = useState<PhotoSearchResult | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  // Runs for each new search or page, and after each edit or delete, because an edited photo may no longer match
-  // and a deleted photo is gone (the total count and the number of pages change).
   useEffect(() => {
     if (!searchRequest) {
       return
     }
 
     const { params, page } = searchRequest
-    // An older request must not overwrite the result of a newer one.
     let isCurrent = true
 
     async function loadResults() {

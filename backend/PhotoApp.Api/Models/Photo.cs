@@ -10,8 +10,6 @@ public class Photo
 
     public string Author { get; set; } = "";
 
-    // The fields below are set only for real uploads, so they stay null on old text-only photos.
-    // They are hidden from JSON so the public gallery keeps its format and never exposes user IDs or paths.
     [JsonIgnore]
     public string? OwnerId { get; set; }
 
@@ -27,7 +25,6 @@ public class Photo
     [JsonIgnore]
     public long? OriginalFileSizeBytes { get; set; }
 
-    // Relative to the storage root.
     [JsonIgnore]
     public string? StoredFilePath { get; set; }
 

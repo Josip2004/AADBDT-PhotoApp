@@ -8,7 +8,6 @@ public class AdminPhotoResponse
 
     public string Author { get; set; } = "";
 
-    // Null for old text-only photos, which have no owner.
     public string? OwnerId { get; set; }
 
     public string? OwnerEmail { get; set; }

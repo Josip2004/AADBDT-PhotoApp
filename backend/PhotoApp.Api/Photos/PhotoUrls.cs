@@ -1,6 +1,5 @@
 namespace PhotoApp.Api.Photos;
 
-// Public addresses of photo files. Responses use these instead of storage paths.
 public static class PhotoUrls
 {
     public static string Image(int photoId)

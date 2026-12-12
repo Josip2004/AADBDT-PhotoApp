@@ -3,8 +3,6 @@ using PhotoApp.Api.Models;
 
 namespace PhotoApp.Api.Commands;
 
-// Gives an existing user the Admin role from the command line.
-// Usage: dotnet run -- promote-admin user@example.com
 public static class PromoteAdminCommand
 {
     private const string AdminRole = "Admin";

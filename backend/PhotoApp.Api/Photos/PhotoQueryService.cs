@@ -5,14 +5,12 @@ using PhotoApp.Api.Models;
 
 namespace PhotoApp.Api.Photos;
 
-// Read-only queries for the public gallery and search. Only metadata is read, never image files.
 public class PhotoQueryService
 {
     public const int GallerySize = 10;
     public const int DefaultPageSize = 10;
     public const int MaxPageSize = 50;
 
-    // Keeps (page - 1) * pageSize far below the largest int value.
     public const int MaxPage = 1_000_000;
 
     private const int MaxAuthorLength = 256;
@@ -26,7 +24,6 @@ public class PhotoQueryService
         _context = context;
     }
 
-    // currentUserId is null for anonymous visitors.
     public async Task<List<PhotoResponse>> GetLatestAsync(string? currentUserId)
     {
         return await ToResponses(OrderNewestFirst(WithCurrentAuthor(_context, _context.Photos)).Take(GallerySize), currentUserId).ToListAsync();
@@ -37,12 +34,6 @@ public class PhotoQueryService
         return await ToResponses(WithCurrentAuthor(_context, _context.Photos.Where(photo => photo.Id == id)), currentUserId).FirstOrDefaultAsync();
     }
 
-    // Adds the author name that is shown for each photo.
-    // A photo of a registered user shows the current name of its owner: the part of the email before the @,
-    // the same rule that is used when the photo is uploaded. So after an administrator changes a user's email,
-    // all of that user's photos show the new name, without updating any photo rows.
-    // Old text-only photos have no owner and keep the author name saved with them.
-    // Identity only accepts emails that contain an @, so the name part is never empty.
     public static IQueryable<PhotoWithAuthor> WithCurrentAuthor(AppDbContext context, IQueryable<Photo> photos)
     {
         return photos.Select(photo => new PhotoWithAuthor
@@ -55,7 +46,6 @@ public class PhotoQueryService
         });
     }
 
-    // Returns an error message, or null if the search values are valid.
     public static string? ValidateSearch(PhotoSearchRequest request)
     {
         if (request.Page < 1 || request.Page > MaxPage)
@@ -121,7 +111,6 @@ public class PhotoQueryService
         };
     }
 
-    // Each filter narrows the same query, so all the chosen filters apply together.
     private IQueryable<PhotoWithAuthor> ApplyFilters(PhotoSearchRequest request)
     {
         var query = _context.Photos.AsQueryable();
@@ -155,7 +144,6 @@ public class PhotoQueryService
         {
             var dateTo = ToUtc(request.DateTo.Value);
 
-            // A date without a time, like 2026-11-02, includes that whole day.
             if (dateTo.TimeOfDay == TimeSpan.Zero)
             {
                 var nextDay = dateTo.AddDays(1);
@@ -171,8 +159,6 @@ public class PhotoQueryService
 
         if (request.Author is not null)
         {
-            // Searches the name that is shown, so it finds a user's photos by their current name.
-            // Part of the name is enough, and upper or lower case does not matter.
             var author = request.Author.Trim().ToLower();
             withAuthor = withAuthor.Where(item => item.Author.ToLower().Contains(author));
         }
@@ -180,8 +166,6 @@ public class PhotoQueryService
         return withAuthor;
     }
 
-    // PostgreSQL would put NULL dates first when sorting from newest to oldest,
-    // so old text-only photos are explicitly moved to the end. The admin photo list uses the same order.
     public static IQueryable<PhotoWithAuthor> OrderNewestFirst(IQueryable<PhotoWithAuthor> query)
     {
         return query
@@ -190,7 +174,6 @@ public class PhotoQueryService
             .ThenByDescending(item => item.Photo.Id);
     }
 
-    // Selects only public fields, so OwnerId and StoredFilePath never reach the response.
     private IQueryable<PhotoResponse> ToResponses(IQueryable<PhotoWithAuthor> query, string? currentUserId)
     {
         return query.Select(item => new PhotoResponse
@@ -211,13 +194,11 @@ public class PhotoQueryService
         });
     }
 
-    // Also used by the admin activity filters.
     public static bool IsValidDate(DateTime? date)
     {
         return date is null || (date.Value.Year >= MinYear && date.Value.Year <= MaxYear);
     }
 
-    // A date without a time zone is treated as UTC, because PostgreSQL requires UTC values here.
     public static DateTime ToUtc(DateTime date)
     {
         return date.Kind == DateTimeKind.Unspecified

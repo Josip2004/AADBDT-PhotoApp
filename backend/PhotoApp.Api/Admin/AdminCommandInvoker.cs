@@ -1,9 +1,5 @@
 namespace PhotoApp.Api.Admin;
 
-// Command pattern: the Invoker.
-// Runs any administrative command the same way, without knowing which command it is.
-// Unexpected errors are logged here once, and the administrator gets a safe message
-// instead of a stack trace or an SQL error.
 public class AdminCommandInvoker
 {
     private readonly ILogger<AdminCommandInvoker> _logger;

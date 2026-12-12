@@ -8,15 +8,6 @@ using PhotoApp.Api.Subscription;
 
 namespace PhotoApp.Api.Auth;
 
-// What happens after Google or GitHub has identified someone. It works only with an ExternalIdentity that the
-// server itself put into the encrypted external cookie; a user ID, email, role or provider key sent by the
-// browser is never accepted. It issues no tokens: the endpoint (Step 9A.4) signs the user in afterwards.
-//
-//   FindAsync      a returning user (found by provider + stable provider key), or what must happen next
-//   RegisterAsync  a new account with the chosen package, the User role and the external login, all at once
-//   LinkAsync      adds the external login to an existing password account, after the password was checked
-//
-// Accounts are never linked just because the email addresses match.
 public class ExternalLoginService
 {
     private readonly UserManager<ApplicationUser> _userManager;
@@ -38,8 +29,6 @@ public class ExternalLoginService
 
     public async Task<ExternalLoginResult> FindAsync(ExternalIdentity identity)
     {
-        // A linked user is found by the stable provider key alone, so a changed or missing provider email
-        // does not matter. The PhotoApp email is never changed to follow the provider.
         var linkedUser = await _userManager.FindByLoginAsync(identity.Provider, identity.ProviderKey);
 
         if (linkedUser is not null)
@@ -94,28 +83,20 @@ public class ExternalLoginService
 
         var user = new ApplicationUser
         {
-            // The user name always equals the email, as for every other account.
             UserName = identity.Email,
             Email = identity.Email,
-            // The provider has verified this address (CheckEmail requires it).
             EmailConfirmed = true,
             CurrentPackage = package
         };
 
-        // One transaction: the user, the User role and the external login are saved together or not at all.
-        // Two requests at the same time cannot both succeed: the unique user name index (user name = email)
-        // and the primary key of AspNetUserLogins (provider + key) stop the second one, which becomes Conflict.
         await using var transaction = await _context.Database.BeginTransactionAsync();
 
         try
         {
-            // No password: this account signs in only through the provider.
             var created = await _userManager.CreateAsync(user);
 
             if (!created.Succeeded)
             {
-                // Only the errors we expect become a normal result. Anything else (also mixed with expected
-                // ones) is unexpected: it is thrown, so the transaction rolls back and the caller gets a general error.
                 var status = ClassifyCreateErrors(created);
                 await RollBackAsync(transaction);
                 return ExternalLoginResult.Of(status);
@@ -147,7 +128,6 @@ public class ExternalLoginService
         }
         catch
         {
-            // Any other failure: nothing is saved (the transaction is rolled back when it is disposed).
             _context.ChangeTracker.Clear();
             throw;
         }
@@ -167,7 +147,6 @@ public class ExternalLoginService
             return ExternalLoginResult.Of(ExternalLoginStatus.AlreadyLinked);
         }
 
-        // The account is chosen by the verified provider email, never by anything the browser sends.
         var user = await _userManager.FindByEmailAsync(identity.Email!);
 
         if (user is null)
@@ -184,13 +163,9 @@ public class ExternalLoginService
 
         try
         {
-            // The same row lock as package changes, uploads and the admin email change: they wait for this
-            // link to finish, and UserManager never writes an old package value back over a newer one.
             await _subscriptionService.LockUserAsync(user.Id);
             await _context.Entry(user).ReloadAsync();
 
-            // An administrator may have changed this account's email between the lookup above and the lock.
-            // Then the verified provider email no longer belongs to this account: link nothing.
             if (!string.Equals(user.NormalizedEmail, _userManager.NormalizeEmail(identity.Email), StringComparison.Ordinal))
             {
                 await RollBackAsync(transaction);
@@ -203,7 +178,6 @@ public class ExternalLoginService
                 return ExternalLoginResult.Of(ExternalLoginStatus.PasswordlessAccountExists);
             }
 
-            // One login per provider per account: a second, different Google account is refused.
             var existingLogins = await _userManager.GetLoginsAsync(user);
 
             if (existingLogins.Any(login => login.LoginProvider == identity.Provider))
@@ -214,13 +188,10 @@ public class ExternalLoginService
                     : ExternalLoginStatus.ProviderAlreadyLinkedToAccount);
             }
 
-            // Identity's own password check, with lockout: failed attempts are counted and, after too many,
-            // the account is locked for normal login as well. It also applies Identity's sign-in rules.
             var check = await _signInManager.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
 
             if (!check.Succeeded)
             {
-                // Commit, so the failed-attempt counter is kept. Nothing else was changed.
                 await transaction.CommitAsync();
                 return ExternalLoginResult.Of(check.IsLockedOut ? ExternalLoginStatus.LockedOut
                     : check.IsNotAllowed ? ExternalLoginStatus.NotAllowed
@@ -236,7 +207,6 @@ public class ExternalLoginService
                 return ExternalLoginResult.Of(status);
             }
 
-            // Roles, package and email stay exactly as they were.
             await transaction.CommitAsync();
             return ExternalLoginResult.Of(ExternalLoginStatus.Linked, user);
         }
@@ -252,8 +222,6 @@ public class ExternalLoginService
         }
     }
 
-    // CreateAsync: only duplicates (another request created the same account first) and an address Identity
-    // does not accept are normal results. Every error is inspected; one unexpected code makes the whole result unexpected.
     private static ExternalLoginStatus ClassifyCreateErrors(IdentityResult result)
     {
         var codes = result.Errors.Select(error => error.Code).ToList();
@@ -271,7 +239,6 @@ public class ExternalLoginService
         throw UnexpectedIdentityFailure(codes);
     }
 
-    // AddLoginAsync: only "this provider identity already belongs to an account" is a normal result.
     private static ExternalLoginStatus ClassifyAddLoginErrors(IdentityResult result)
     {
         var codes = result.Errors.Select(error => error.Code).ToList();
@@ -284,12 +251,9 @@ public class ExternalLoginService
         throw UnexpectedIdentityFailure(codes);
     }
 
-    // Only Identity's error codes, never descriptions, emails or keys. The exception handler shows clients only
-    // a general message, so this text is for the server log.
     private static ExternalLoginException UnexpectedIdentityFailure(IEnumerable<string> codes) =>
         new($"Identity rejected the operation unexpectedly: {string.Join(", ", codes.DefaultIfEmpty("(no code)"))}.");
 
-    // A new account or a link needs a verified, usable email. A returning user does not.
     private static ExternalLoginResult? CheckEmail(ExternalIdentity identity)
     {
         if (identity.Email is null)
@@ -310,7 +274,6 @@ public class ExternalLoginService
         return null;
     }
 
-    // The same rules as a password login: a locked-out user, or one Identity does not allow, is not signed in.
     private async Task<ExternalLoginResult> CheckCanSignInAsync(ApplicationUser user)
     {
         if (await _userManager.IsLockedOutAsync(user))
@@ -329,7 +292,6 @@ public class ExternalLoginService
     private async Task RollBackAsync(Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction)
     {
         await transaction.RollbackAsync();
-        // The tracked entities would still look saved after the rollback.
         _context.ChangeTracker.Clear();
     }
 
@@ -339,16 +301,13 @@ public class ExternalLoginService
 
 public enum ExternalLoginStatus
 {
-    // Success
     SignedIn,
     Registered,
     Linked,
 
-    // The next step the user must take
     RegistrationRequired,
     LinkRequired,
 
-    // Refused
     PasswordlessAccountExists,
     EmailUnavailable,
     EmailNotVerified,
@@ -360,11 +319,9 @@ public enum ExternalLoginStatus
     AlreadyLinked,
     ProviderAlreadyLinkedToAccount,
     Conflict,
-    // The account's email changed while linking (for example by an administrator): nothing was linked.
     AccountChanged,
 }
 
-// Something went wrong that is not a normal outcome. All changes of the operation were rolled back.
 public class ExternalLoginException(string message) : Exception(message);
 
 public sealed record ExternalLoginResult(ExternalLoginStatus Status, ApplicationUser? User)

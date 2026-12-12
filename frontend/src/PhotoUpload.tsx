@@ -38,7 +38,6 @@ function isPositiveInteger(value: string) {
 }
 
 interface PhotoUploadProps {
-  // Called on 401: the login expired or is no longer valid.
   onSessionExpired: () => void
 }
 
@@ -69,7 +68,6 @@ function PhotoUpload({ onSessionExpired }: PhotoUploadProps) {
       })
   }, [onSessionExpired])
 
-  // Releases the old preview address when it changes or when the page closes.
   useEffect(() => {
     return () => {
       if (previewUrl) {
@@ -139,7 +137,6 @@ function PhotoUpload({ onSessionExpired }: PhotoUploadProps) {
     formData.append('file', file)
     formData.append('description', description.trim())
 
-    // The backend expects one "hashtags" field for each hashtag.
     parseHashtags(hashtags).forEach((hashtag) => formData.append('hashtags', hashtag))
 
     if (width) {
@@ -157,7 +154,6 @@ function PhotoUpload({ onSessionExpired }: PhotoUploadProps) {
     setUploading(true)
 
     try {
-      // The browser sets the multipart Content-Type itself.
       const response = await apiFetch('/api/photos/upload', {
         method: 'POST',
         body: formData,

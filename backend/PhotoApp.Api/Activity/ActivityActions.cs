@@ -1,19 +1,12 @@
 namespace PhotoApp.Api.Activity;
 
-// The fixed list of action names. Only these names are ever saved, so the log stays easy to filter.
 public static class ActivityActions
 {
     public const string AuthRegister = "auth.register";
     public const string AuthLogin = "auth.login";
     public const string AuthMe = "auth.me";
-    // POST /api/auth/logout: ends the browser session of this browser (the session cookie is deleted).
     public const string AuthLogout = "auth.logout";
 
-    // Google and GitHub sign-in (Step 9A.4).
-    //   external_login     POST /api/auth/external/complete (a returning user is signed in, or the next step is named)
-    //   external_register  POST /api/auth/external/register
-    //   external_link      POST /api/auth/external/link
-    //   external_failed    the provider's callback failed or the user cancelled on the provider's page
     public const string AuthExternalLogin = "auth.external_login";
     public const string AuthExternalRegister = "auth.external_register";
     public const string AuthExternalLink = "auth.external_link";
@@ -55,20 +48,17 @@ public static class ActivityActions
     };
 }
 
-// Who did an action.
 public static class ActorRoles
 {
     public const string Anonymous = "Anonymous";
     public const string User = "User";
     public const string Admin = "Admin";
 
-    // The application itself, for example when a pending package becomes active.
     public const string System = "System";
 
     public static readonly IReadOnlySet<string> All = new HashSet<string> { Anonymous, User, Admin, System };
 }
 
-// What an action was done to.
 public static class ActivityTargets
 {
     public const string User = "User";

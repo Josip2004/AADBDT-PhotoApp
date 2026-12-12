@@ -24,7 +24,6 @@ public class ImageProcessor
 
     static ImageProcessor()
     {
-        // Hard limits inside the image library, so one image cannot use unlimited resources.
         ResourceLimits.Width = MaxSideLength;
         ResourceLimits.Height = MaxSideLength;
         ResourceLimits.Area = (ulong)MaxPixels;
@@ -45,8 +44,6 @@ public class ImageProcessor
         };
     }
 
-    // Finds the real format from the file content. The file name and Content-Type are not trusted.
-    // Checks the size from the header, so oversized images are rejected before they are decoded.
     public async Task<string> GetFormatAsync(Stream stream)
     {
         var format = await DetectFormatAsync(stream);
@@ -69,15 +66,12 @@ public class ImageProcessor
         }
     }
 
-    // Decodes the image, applies the options and writes the encoded result to output. Returns the saved width and height.
-    // The result is written at output's current position. Neither stream is disposed here; the caller owns both.
     public async Task<(int Width, int Height)> SaveAsync(Stream input, string inputFormat, Stream output, string outputFormat, int? maxWidth, int? maxHeight)
     {
         try
         {
             using var image = await ReadImageAsync(input, inputFormat);
 
-            // Apply the camera rotation, then remove metadata, which can contain GPS positions.
             image.AutoOrient();
             image.Strip();
 
@@ -95,14 +89,11 @@ public class ImageProcessor
         }
     }
 
-    // Fits the image inside 300 x 300, keeping its aspect ratio. Small images are not enlarged.
     public async Task SaveThumbnailAsync(Stream input, string inputFormat, Stream output)
     {
         await SaveAsync(input, inputFormat, output, ThumbnailFormat, ThumbnailMaxSideLength, ThumbnailMaxSideLength);
     }
 
-    // Makes a changed copy of a stored image for downloading. The stored file is only read, never written.
-    // The filter chain decides what changes (resize, sepia, blur). Returns the encoded image bytes.
     public async Task<byte[]> ProcessAsync(Stream input, string inputFormat, string outputFormat, IImageFilter filter)
     {
         try
@@ -124,14 +115,12 @@ public class ImageProcessor
         }
     }
 
-    // Reads only the named format. Throws InvalidImageException for damaged images.
     private static async Task<MagickImage> ReadImageAsync(Stream input, string format)
     {
         var image = new MagickImage();
 
         try
         {
-            // A damaged JPG is only reported as a warning, and the library would otherwise accept it.
             var isCorrupted = false;
             image.Warning += (_, warning) => isCorrupted |= warning.Exception is MagickCorruptImageWarningException;
 
@@ -153,7 +142,6 @@ public class ImageProcessor
 
     private static void PrepareForFormat(MagickImage image, string outputFormat)
     {
-        // JPG and BMP files are saved without transparency, so transparent areas become white.
         if (outputFormat != "PNG")
         {
             image.BackgroundColor = MagickColors.White;
@@ -187,7 +175,6 @@ public class ImageProcessor
         throw new InvalidImageException(InvalidImageMessage);
     }
 
-    // Naming the format stops the library from guessing it, so it can only use these three decoders.
     private static MagickReadSettings CreateReadSettings(string format)
     {
         return new MagickReadSettings { Format = ToMagickFormat(format) };

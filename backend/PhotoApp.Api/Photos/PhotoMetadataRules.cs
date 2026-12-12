@@ -1,19 +1,16 @@
 namespace PhotoApp.Api.Photos;
 
-// The rules for descriptions and hashtags, shared by upload, editing and search.
 public static class PhotoMetadataRules
 {
     public const int MaxDescriptionLength = 1000;
     public const int MaxHashtags = 20;
     public const int MaxHashtagLength = 50;
 
-    // "#Sunset", "sunset" and " SUNSET " all become one hashtag: "sunset".
     public static string NormalizeHashtag(string hashtag)
     {
         return hashtag.Trim().TrimStart('#').Normalize().ToLowerInvariant();
     }
 
-    // Removes empty values and duplicates. The sorted order is used when saving hashtags.
     public static List<string> NormalizeHashtags(List<string>? hashtags)
     {
         if (hashtags is null)
@@ -36,7 +33,6 @@ public static class PhotoMetadataRules
             && hashtag.All(c => char.IsLetterOrDigit(c) || c == '_');
     }
 
-    // Returns an error message, or null if the description is valid.
     public static string? ValidateDescription(string description)
     {
         if (description.Length == 0)
@@ -57,7 +53,6 @@ public static class PhotoMetadataRules
         return null;
     }
 
-    // Returns an error message, or null if the normalized hashtags are valid.
     public static string? ValidateHashtags(List<string> hashtags)
     {
         if (hashtags.Count > MaxHashtags)

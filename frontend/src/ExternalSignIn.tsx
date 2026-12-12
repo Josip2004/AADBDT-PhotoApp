@@ -4,43 +4,23 @@ import { externalMessages, type ExternalResult, type ExternalStatus } from './ex
 import { CompletingState, EndedState, type SignInRequest, type SignInState } from './externalSignInStates.ts'
 import PackagePicker from './PackagePicker.tsx'
 
-// The one completion request of this page load. The backend sends the browser here exactly once per provider
-// sign-in (?externalLogin=done, followed by a full page load), so one request per page load is right.
-// Keeping it outside the component means React StrictMode, which mounts components twice during development,
-// cannot send it twice: the second mount waits for the same request.
 let completion: Promise<ExternalResult> | null = null
 
 interface ExternalSignInProps {
-  // The session generation (BrowserSession.currentGeneration), remembered when a request is sent.
   currentGeneration: () => number
-  // A request answered with success: the browser already has the new session cookie. The app loads the user,
-  // or removes the cookie again if the user logged in or out meanwhile (BrowserSession.finishExternalSignIn).
   onSignedIn: (startedIn: number) => void
-  // Back to the login page.
   onLeave: () => void
 }
 
-// Shown after Google or GitHub sent the browser back with ?externalLogin=done.
-// 1. POST complete: a returning user gets the session cookie (204) and is logged in.
-// 2. Otherwise the backend names the next step: choose a package (new account) or enter the password of the
-//    existing PhotoApp account with the same verified email (connect it). Nothing happens automatically.
-// State pattern: this component is the context. The current step (externalSignInStates.ts) decides what a
-// status means, which step comes next and what its form sends; the component keeps the requests and guards.
 function ExternalSignIn({ currentGeneration, onSignedIn, onLeave }: ExternalSignInProps) {
   const [state, setState] = useState<SignInState>(() => new CompletingState())
   const [selectedPackage, setSelectedPackage] = useState('')
-  // The password exists only here, while the linking form is shown, and is cleared after every submission.
   const [password, setPassword] = useState('')
   const [message, setMessage] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  // True after the user left this view: late answers are then ignored.
   const left = useRef(false)
-  // Set at once on submit (state updates only arrive with the next render), so a fast double click sends one request.
   const busy = useRef(false)
 
-  // Sends one request. A success is ALWAYS passed to the app, even after this view was left or unmounted: the
-  // browser has already stored the session cookie from the answer, and ignoring it here would not remove it.
-  // The .then is part of the request itself, so it runs exactly once per request (also for the shared completion).
   function postAndReport(endpoint: 'complete' | 'register' | 'link', body: object) {
     const startedIn = currentGeneration()
     return postExternal(endpoint, body).then((result) => {
@@ -50,7 +30,6 @@ function ExternalSignIn({ currentGeneration, onSignedIn, onLeave }: ExternalSign
   }
 
   useEffect(() => {
-    // Each mount has its own flag: in StrictMode the first (test) mount is cleaned up and must not use the answer.
     let active = true
     left.current = false
     completion ??= startCompletion()
@@ -63,7 +42,6 @@ function ExternalSignIn({ currentGeneration, onSignedIn, onLeave }: ExternalSign
     }
   }, [])
 
-  // Called from the effect above with the latest props and state, without making the effect run again.
   const startCompletion = useEffectEvent(() => postAndReport('complete', {}))
   const onCompletion = useEffectEvent((result: ExternalResult) => handleResult(result))
 
@@ -73,8 +51,6 @@ function ExternalSignIn({ currentGeneration, onSignedIn, onLeave }: ExternalSign
       return
     }
 
-    // The session cookie is set and postAndReport has told the app, which loads the user and opens the gallery.
-    // Until then the "Signing in" step is shown, without a form.
     if (result.kind === 'signedIn') {
       setState(new CompletingState())
       return
@@ -83,7 +59,6 @@ function ExternalSignIn({ currentGeneration, onSignedIn, onLeave }: ExternalSign
     showStatus(result.status)
   }
 
-  // Delegation: the current step chooses the next step and its message.
   function showStatus(status: ExternalStatus) {
     const next = state.onStatus(status)
     setState(next.state)
@@ -104,7 +79,6 @@ function ExternalSignIn({ currentGeneration, onSignedIn, onLeave }: ExternalSign
     setSubmitting(false)
 
     if (result.kind === 'network') {
-      // The server may have finished the operation, so the form is not offered again.
       setState(new EndedState(externalMessages.network))
       return
     }
@@ -112,7 +86,6 @@ function ExternalSignIn({ currentGeneration, onSignedIn, onLeave }: ExternalSign
     await handleResult(result)
   }
 
-  // Delegation: the current step checks the input and names the request.
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
 
@@ -133,8 +106,6 @@ function ExternalSignIn({ currentGeneration, onSignedIn, onLeave }: ExternalSign
     onLeave()
   }
 
-  // A request may already be on its way (sent from here, or the one the inProgress answer is about). Leaving
-  // never cancels it, so the hint must not promise that nothing is created or connected.
   const requestPending = submitting || message === externalMessages.inProgress
 
   const backButton = (
@@ -154,7 +125,6 @@ function ExternalSignIn({ currentGeneration, onSignedIn, onLeave }: ExternalSign
 
   const form = state.form
 
-  // EndedState: no form, only the message and the way back.
   if (!form) {
     return (
       <div className="auth-form external-signin">
@@ -167,7 +137,6 @@ function ExternalSignIn({ currentGeneration, onSignedIn, onLeave }: ExternalSign
     )
   }
 
-  // RegisterState or LinkState: one form; only the input differs.
   const inputFilled = form.input === 'package' ? selectedPackage !== '' : password !== ''
 
   return (

@@ -10,7 +10,6 @@ public class PhotoDownloadResult
 
     public string? Error { get; set; }
 
-    // The file content. The controller sends it and then closes it.
     public Stream? Content { get; set; }
 
     public string ContentType { get; set; } = "";
@@ -18,8 +17,6 @@ public class PhotoDownloadResult
     public string FileName { get; set; } = "";
 }
 
-// Prepares photo downloads. It only reads the database and the stored files,
-// so a download never changes the photo, creates a record or counts as an upload.
 public class PhotoDownloadService
 {
     private const int MaxFileNameLength = 100;
@@ -41,7 +38,6 @@ public class PhotoDownloadService
         _logger = logger;
     }
 
-    // Returns an error message, or null if the options are valid.
     public static string? Validate(PhotoDownloadRequest request)
     {
         if (!IsValidSideLength(request.Width) || !IsValidSideLength(request.Height))
@@ -59,9 +55,6 @@ public class PhotoDownloadService
         return null;
     }
 
-    // The stored file is sent exactly as it is saved, byte for byte.
-    // A storage failure (not a missing file) is not caught here: it becomes the general 500 answer,
-    // so an outage is never reported as "not found".
     public async Task<PhotoDownloadResult> GetOriginalAsync(int photoId, CancellationToken cancellationToken = default)
     {
         var photo = await FindStoredPhotoAsync(photoId);
@@ -87,8 +80,6 @@ public class PhotoDownloadService
         };
     }
 
-    // Makes a changed copy in memory. The stored file is opened only for reading.
-    // Call Validate first.
     public async Task<PhotoDownloadResult> GetProcessedAsync(int photoId, PhotoDownloadRequest request, CancellationToken cancellationToken = default)
     {
         var photo = await FindStoredPhotoAsync(photoId);
@@ -133,8 +124,6 @@ public class PhotoDownloadService
         };
     }
 
-    // Builds the chain with the Decorator pattern: resizing always runs first, then each chosen effect.
-    // Resizing first also makes sepia and blur faster, because they work on fewer pixels.
     private static IImageFilter BuildFilter(PhotoDownloadRequest request)
     {
         IImageFilter filter = new ResizeFilter(request.Width, request.Height);
@@ -152,8 +141,6 @@ public class PhotoDownloadService
         return filter;
     }
 
-    // Null if the file is missing. A stored key that breaks the rules (it could only have been written into the
-    // database by hand) is treated as missing as well, exactly like the old path check, and logged.
     private async Task<Stream?> OpenStoredFileAsync(int photoId, string key, CancellationToken cancellationToken)
     {
         if (!PhotoFileNames.IsValidKey(key))
@@ -165,7 +152,6 @@ public class PhotoDownloadService
         return await _fileReader.OpenReadAsync(key, cancellationToken);
     }
 
-    // Old text-only photos have no file, so they are treated as not found.
     private async Task<StoredPhoto?> FindStoredPhotoAsync(int photoId)
     {
         return await _context.Photos
@@ -175,8 +161,6 @@ public class PhotoDownloadService
             .FirstOrDefaultAsync();
     }
 
-    // The name is made only from safe characters, so it cannot contain paths, quotes or line breaks.
-    // The extension always matches the downloaded format.
     private static string CreateFileName(int photoId, string? originalFileName, string suffix, string format)
     {
         var name = Path.GetFileNameWithoutExtension(originalFileName ?? "");

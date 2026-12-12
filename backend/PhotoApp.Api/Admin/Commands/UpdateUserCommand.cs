@@ -9,12 +9,6 @@ using PhotoApp.Api.Subscription;
 
 namespace PhotoApp.Api.Admin.Commands;
 
-// Command pattern: a concrete command. Changes the email of one user.
-// Receivers: UserManager (Identity rules, normalized names, uniqueness) and the database (transaction and row lock).
-//
-// The user name always stays equal to the email. Registration saves them as the same value,
-// and login looks the user up by user name using the email the user types, so changing
-// only one of them would stop the user from logging in.
 public class UpdateUserCommand : IAdminCommand
 {
     public const int MaxEmailLength = 256;
@@ -51,9 +45,6 @@ public class UpdateUserCommand : IAdminCommand
 
         await using var transaction = await _context.Database.BeginTransactionAsync();
 
-        // UserManager saves the whole user row, including the package columns.
-        // The lock makes package changes and uploads of this user wait until this update ends,
-        // so an older package value can never be written back over a newer one.
         await _subscriptionService.LockUserAsync(_userId);
 
         var user = await _userManager.FindByIdAsync(_userId);
@@ -71,20 +62,16 @@ public class UpdateUserCommand : IAdminCommand
         user.UserName = email;
         user.Email = email;
 
-        // Same as UserManager.SetEmailAsync: a new address has not been confirmed yet.
         user.EmailConfirmed = false;
 
         IdentityResult result;
 
         try
         {
-            // Validates the user name and email, checks that no other user has them,
-            // updates the normalized values and saves everything in one statement.
             result = await _userManager.UpdateAsync(user);
         }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
-            // Another request saved the same email at the same moment. The unique index stopped it.
             return AdminCommandResult.Failed(StatusCodes.Status409Conflict, "This email is already used by another account.");
         }
 
@@ -93,7 +80,6 @@ public class UpdateUserCommand : IAdminCommand
             return ToFailedResult(result);
         }
 
-        // Existing refresh tokens contain the old email, so they stop working. The user logs in again.
         await _userManager.UpdateSecurityStampAsync(user);
 
         await transaction.CommitAsync();

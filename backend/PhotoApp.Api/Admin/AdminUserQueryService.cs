@@ -6,7 +6,6 @@ using PhotoApp.Api.Photos;
 
 namespace PhotoApp.Api.Admin;
 
-// Read-only user queries for administrators. Changes are made by commands, not here.
 public class AdminUserQueryService
 {
     public const int MaxSearchLength = 256;
@@ -18,8 +17,6 @@ public class AdminUserQueryService
         _context = context;
     }
 
-    // Returns an error message, or null if the paging values are valid.
-    // Uses the same limits as the public photo search.
     public static string? ValidatePage(AdminPageRequest request)
     {
         if (request.Page < 1 || request.Page > PhotoQueryService.MaxPage)
@@ -51,7 +48,6 @@ public class AdminUserQueryService
 
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
-            // Identity saves upper-case copies of the user name and email, so the search ignores case.
             var search = request.Search.Trim().ToUpperInvariant();
             query = query.Where(u => u.NormalizedUserName!.Contains(search) || u.NormalizedEmail!.Contains(search));
         }
@@ -80,9 +76,6 @@ public class AdminUserQueryService
         return await ToResponses(_context.Users.Where(u => u.Id == userId)).FirstOrDefaultAsync();
     }
 
-    // A user's own pending change is only saved as active the next time that user uses the app.
-    // A pending package whose date has passed is therefore shown as already active,
-    // which is what the user would see. Nothing is written here.
     private IQueryable<AdminUserResponse> ToResponses(IQueryable<ApplicationUser> query)
     {
         var now = DateTime.UtcNow;

@@ -41,7 +41,6 @@ function formatUtcDate(date: string) {
 }
 
 interface SubscriptionProps {
-  // Called on 401: the login expired or is no longer valid.
   onSessionExpired: () => void
 }
 

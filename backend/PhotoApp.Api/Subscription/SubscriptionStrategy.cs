@@ -1,7 +1,5 @@
 namespace PhotoApp.Api.Subscription;
 
-// Strategy pattern: the common base of the package strategies. The three packages follow the same rules and
-// differ only in their limits, so the checks are written once here and every package gives its own limits.
 public abstract class SubscriptionStrategy : ISubscriptionStrategy
 {
     public abstract string PackageName { get; }

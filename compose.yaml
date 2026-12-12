@@ -17,8 +17,6 @@ services:
       timeout: 5s
       retries: 5
 
-  # Development photo storage (S3-compatible). Separate from the disposable test MinIO (photoapp-regression-s3 on
-  # 5436). Credentials come from .env.minio (gitignored; template: .env.minio.example). Both ports are loopback-only.
   minio:
     image: cgr.dev/chainguard/minio@sha256:33c0bd052ced5ed23feb802e08c43dc241129ceeccec4182be87fdfb7cccfcf7
     container_name: photoapp-minio

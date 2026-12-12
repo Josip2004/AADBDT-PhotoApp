@@ -2,11 +2,9 @@ import { useRef, useState, type SubmitEvent } from 'react'
 import { apiFetch, readErrorMessage } from './api.ts'
 import type { Photo } from './photos.ts'
 
-// The same limit as ImageProcessor.MaxSideLength in the backend, which makes the final decision.
 const maxSideLength = 10000
 const formats = ['JPG', 'PNG', 'BMP']
 
-// Returns an error message, or '' if the size is empty (not used) or a whole number from 1 to 10000.
 function getSizeError(label: string, value: string) {
   if (value === '') {
     return ''
@@ -19,8 +17,6 @@ function getSizeError(label: string, value: string) {
   return ''
 }
 
-// Reads the file name from a header like: attachment; filename=sunset.jpg; filename*=UTF-8''sunset.jpg
-// Returns '' if the header is missing. The cross-origin browser rules can hide this header.
 function getFileNameFromHeader(header: string | null) {
   if (!header) {
     return ''
@@ -36,17 +32,14 @@ function getFileNameFromHeader(header: string | null) {
     name = plainName?.[1] ?? ''
   }
 
-  // Keep only the name, never a folder path.
   return name.replace(/[\\/:*?"<>|]/g, '_').trim()
 }
 
-// Used when the header cannot be read. The extension comes from the image type the backend sent.
 function getFallbackFileName(photoId: number, contentType: string, processed: boolean) {
   const extension = contentType === 'image/png' ? 'png' : contentType === 'image/bmp' ? 'bmp' : 'jpg'
   return `photo-${photoId}${processed ? '-processed' : ''}.${extension}`
 }
 
-// Saves the downloaded image through a temporary link, which the browser treats as a normal download.
 function saveBlob(blob: Blob, fileName: string) {
   const objectUrl = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -56,12 +49,9 @@ function saveBlob(blob: Blob, fileName: string) {
   link.click()
   link.remove()
 
-  // Freed a moment later, so the browser has time to start the download first.
   setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
 }
 
-// Download buttons for the full-size photo view. Downloads are public; apiFetch sends the session cookie
-// (if any) only so the backend can record who downloaded.
 function PhotoDownload({ photo }: { photo: Photo }) {
   const [width, setWidth] = useState('')
   const [height, setHeight] = useState('')
@@ -69,9 +59,7 @@ function PhotoDownload({ photo }: { photo: Photo }) {
   const [sepia, setSepia] = useState(false)
   const [blur, setBlur] = useState(false)
   const [error, setError] = useState('')
-  // Which download is running: '', 'original' or 'processed'.
   const [downloading, setDownloading] = useState('')
-  // A ref changes immediately, so a second click cannot start another download before the next render.
   const requestRunning = useRef(false)
 
   async function download(path: string, kind: 'original' | 'processed') {
@@ -98,7 +86,6 @@ function PhotoDownload({ photo }: { photo: Photo }) {
 
       const contentType = response.headers.get('content-type') ?? ''
 
-      // Only images are saved, never an unexpected page such as an error page.
       if (!contentType.startsWith('image/')) {
         setError('The download failed. Please try again.')
         return
@@ -133,7 +120,6 @@ function PhotoDownload({ photo }: { photo: Photo }) {
       return
     }
 
-    // Only the chosen options are sent. Everything left out keeps the stored image as it is.
     const params = new URLSearchParams()
 
     if (cleanWidth) {

@@ -6,13 +6,6 @@ using PhotoApp.Api.DTOs;
 
 namespace PhotoApp.Api.Controllers;
 
-// Administrator endpoints. The role is checked here on the server for every request,
-// so hiding buttons in the frontend is never what protects these actions.
-// No token: 401. A token without the Admin role: 403.
-// Administrators keep all normal user endpoints, because those only need a logged-in user.
-//
-// This class only handles HTTP: it reads the request, picks a query or a command,
-// and turns the result into a response. The work itself is done by the query services and commands.
 [ApiController]
 [Route("api/admin")]
 [Authorize(Roles = AdminRole)]
@@ -66,8 +59,6 @@ public class AdminController : ControllerBase
         return user is null ? NotFound("User not found.") : user;
     }
 
-    // Read-only. The request is logged under the administrator who asked, with this user only as the target,
-    // so it never counts as one of this user's own activities.
     [HttpGet("users/{id}/statistics")]
     [LogActivity(ActivityActions.AdminUserStatistics, ActivityTargets.User)]
     public async Task<ActionResult<AdminUserStatisticsResponse>> GetUserStatistics(string id)
@@ -88,7 +79,6 @@ public class AdminController : ControllerBase
             return CommandFailed(result);
         }
 
-        // The new email is not written to the log. The target user ID identifies the account.
         ActivityContext.SetDetails(HttpContext, "Email and user name changed");
 
         return Ok(await _userQueries.GetUserAsync(id));
@@ -142,8 +132,6 @@ public class AdminController : ControllerBase
         return result.Succeeded ? NoContent() : CommandFailed(result);
     }
 
-    // The activity list is read-only. There are no endpoints that change or delete log records.
-    // Reading the list is itself logged once, after the list was read, so it cannot log itself again.
     [HttpGet("activities")]
     [LogActivity(ActivityActions.AdminActivitiesList)]
     public async Task<ActionResult<AdminPagedResponse<AdminActivityResponse>>> GetActivities([FromQuery] AdminActivityListRequest request)
@@ -158,7 +146,6 @@ public class AdminController : ControllerBase
         return await _activityQueries.GetActivitiesAsync(request);
     }
 
-    // The command's error is a short, safe message, so it is also saved as the activity details.
     private IActionResult CommandFailed(AdminCommandResult result)
     {
         ActivityContext.SetDetails(HttpContext, result.Error);

@@ -5,7 +5,6 @@ import AdminPagination from './AdminPagination.tsx'
 import AdminPhotoCard from './AdminPhotoCard.tsx'
 import { adminPageSize, errorText, type AdminPagedResult, type AdminPhoto, type AdminRequest } from './adminApi.ts'
 
-// The full-size view of the gallery is reused for the preview. It expects the gallery's photo format.
 function toGalleryPhoto(photo: AdminPhoto): Photo {
   return {
     id: photo.id,
@@ -20,9 +19,6 @@ function toGalleryPhoto(photo: AdminPhoto): Photo {
   }
 }
 
-// The result of the last edit or delete. Only one is shown at a time, and it is cleared when the next
-// operation starts, so an old message never appears next to a new action.
-// A failed delete is shown on the card it belongs to (photoId); a success is shown above the list.
 interface Feedback {
   type: 'success' | 'error'
   text: string
@@ -34,12 +30,10 @@ interface AdminPhotosProps {
   initialOwnerId: string
 }
 
-// All photos, newest first, with an optional owner filter.
 function AdminPhotos({ request, initialOwnerId }: AdminPhotosProps) {
   const [ownerText, setOwnerText] = useState(initialOwnerId)
   const [ownerId, setOwnerId] = useState(initialOwnerId)
   const [page, setPage] = useState(1)
-  // Goes up after an edit or delete, so the list is loaded again.
   const [reloadVersion, setReloadVersion] = useState(0)
   const [result, setResult] = useState<AdminPagedResult<AdminPhoto> | null>(null)
   const [loading, setLoading] = useState(true)
@@ -67,7 +61,6 @@ function AdminPhotos({ request, initialOwnerId }: AdminPhotosProps) {
           return
         }
 
-        // Deleting the only photo on the last page: show the page that is now the last.
         if (data.items.length === 0 && page > 1 && data.totalPages > 0) {
           setPage(data.totalPages)
           return

@@ -8,8 +8,6 @@ interface UsageBarProps {
   remaining: number
 }
 
-// A simple CSS progress bar: how much of a package limit is used.
-// After a downgrade "used" can be larger than the limit, so the bar stops at 100%.
 function UsageBar({ label, used, limit, remaining }: UsageBarProps) {
   const percent = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 100
   const isFull = remaining === 0
@@ -43,11 +41,9 @@ function UsageBar({ label, used, limit, remaining }: UsageBarProps) {
 interface AdminUserStatisticsProps {
   request: AdminRequest
   userId: string
-  // Changes after an admin edit, which loads the statistics again.
   version: number
 }
 
-// The statistics of one user, from GET /api/admin/users/{id}/statistics.
 function AdminUserStatisticsView({ request, userId, version }: AdminUserStatisticsProps) {
   const [statistics, setStatistics] = useState<AdminUserStatistics | null>(null)
   const [loading, setLoading] = useState(true)

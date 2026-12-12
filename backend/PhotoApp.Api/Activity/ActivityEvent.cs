@@ -1,6 +1,5 @@
 namespace PhotoApp.Api.Activity;
 
-// Observer pattern: the event data that the publisher sends to every observer.
 public class ActivityEvent
 {
     public const int MaxDetailsLength = 500;
@@ -23,7 +22,6 @@ public class ActivityEvent
 
     public string? Details { get; init; }
 
-    // Details are always short, single-line text, so a long or strange value cannot fill the log.
     public static string? CleanDetails(string? details)
     {
         if (string.IsNullOrWhiteSpace(details))

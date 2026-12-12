@@ -12,8 +12,6 @@ interface AdminUsersProps {
   onOpenUser: (userId: string) => void
 }
 
-// The paginated user list with a search by email.
-// The submitted search and page are kept by AdminPage, so they are still there after "Back to users".
 function AdminUsers({ request, search, page, onSearchChange, onPageChange, onOpenUser }: AdminUsersProps) {
   const [searchText, setSearchText] = useState(search)
   const [result, setResult] = useState<AdminPagedResult<AdminUser> | null>(null)
@@ -21,7 +19,6 @@ function AdminUsers({ request, search, page, onSearchChange, onPageChange, onOpe
   const [error, setError] = useState('')
 
   useEffect(() => {
-    // An older request must not overwrite the result of a newer one.
     let isCurrent = true
     const params = new URLSearchParams({ page: String(page), pageSize: String(adminPageSize) })
 

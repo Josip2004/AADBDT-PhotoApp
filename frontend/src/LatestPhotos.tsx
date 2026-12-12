@@ -16,10 +16,8 @@ function LatestPhotos({ refreshVersion, onOpenPhoto, onChanged, onSessionExpired
   const [error, setError] = useState('')
 
   useEffect(() => {
-    // An older request must not overwrite the result of a newer one.
     let isCurrent = true
 
-    // Public, but with the session cookie: the backend then marks the user's own photos (isOwner).
     apiFetch('/api/photos')
       .then((response) => {
         if (!response.ok) {

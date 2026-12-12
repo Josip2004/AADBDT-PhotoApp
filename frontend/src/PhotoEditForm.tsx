@@ -1,7 +1,6 @@
 import { useRef, useState, type SubmitEvent } from 'react'
 import { parseHashtags } from './photos.ts'
 
-// The same limits as PhotoMetadataRules in the backend, which makes the final decision.
 const maxDescriptionLength = 1000
 const maxHashtags = 20
 const maxHashtagLength = 50
@@ -35,20 +34,16 @@ export interface PhotoChanges {
 
 interface PhotoEditFormProps {
   photo: { description: string; hashtags: string[] }
-  // Sends the changes to the backend and throws an Error with a readable message if saving failed.
-  // The owner's photo card and the admin photo list pass different functions, because they use different endpoints.
   save: (changes: PhotoChanges) => Promise<void>
   onSaved: () => void
   onCancel: () => void
 }
 
-// Only the description and hashtags can be changed. The image, owner and upload date are not part of the form.
 function PhotoEditForm({ photo, save, onSaved, onCancel }: PhotoEditFormProps) {
   const [description, setDescription] = useState(photo.description)
   const [hashtags, setHashtags] = useState(photo.hashtags.join(', '))
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
-  // A ref changes immediately, so a second click cannot send the form again before the next render.
   const requestRunning = useRef(false)
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {

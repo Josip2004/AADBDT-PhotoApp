@@ -6,11 +6,6 @@ using PhotoApp.Api.Subscription;
 
 namespace PhotoApp.Api.Admin;
 
-// Read-only statistics about one user, for administrators.
-// It reuses the existing services instead of repeating their rules:
-// - AdminUserQueryService for the user's email, roles and effective package,
-// - SubscriptionService for the package limits and the remaining quota.
-// All counting is done by PostgreSQL. Nothing is written, and no pending package is activated.
 public class AdminUserStatisticsService
 {
     private readonly AppDbContext _context;
@@ -24,7 +19,6 @@ public class AdminUserStatisticsService
         _subscriptionService = subscriptionService;
     }
 
-    // Returns null if the user does not exist.
     public async Task<AdminUserStatisticsResponse?> GetStatisticsAsync(string userId)
     {
         var user = await _userQueries.GetUserAsync(userId);
@@ -36,7 +30,6 @@ public class AdminUserStatisticsService
 
         var today = DateTime.UtcNow.Date;
 
-        // Uses the effective package, the same one the user would see.
         var quota = await _subscriptionService.GetQuotaUsageAsync(userId, user.CurrentPackage, today);
 
         var photosWithImageFiles = await _context.Photos
@@ -72,9 +65,6 @@ public class AdminUserStatisticsService
         };
     }
 
-    // One SQL query. Only rows whose UserId is this user are counted, which are the actions this user did.
-    // When an administrator acts on this user, the row has the administrator's UserId
-    // (this user's ID is only the target), so it is not counted here.
     private async Task<AdminUserActivityStatistics> GetActivityStatisticsAsync(string userId)
     {
         var statistics = await _context.ActivityLogs
@@ -93,7 +83,6 @@ public class AdminUserStatisticsService
             })
             .FirstOrDefaultAsync();
 
-        // No rows: every count is 0 and there is no last activity.
         return statistics ?? new AdminUserActivityStatistics();
     }
 }

@@ -15,7 +15,6 @@ import { formatDateTime, formatFileSize, type Photo } from './photos.ts'
 interface PhotoCardProps {
   photo: Photo
   onOpen: (photo: Photo) => void
-  // Called after the owner edited or deleted the photo, so the photo lists load again.
   onChanged: () => void
   onSessionExpired: () => void
 }
@@ -26,10 +25,8 @@ function PhotoCard({ photo, onOpen, onChanged, onSessionExpired }: PhotoCardProp
   const [deleteStep, setDeleteStep] = useState<DeleteStep>('idle')
   const [deleteError, setDeleteError] = useState('')
   const [deleted, setDeleted] = useState(false)
-  // Blocks a second click before React has shown the disabled button.
   const deleteRunning = useRef(false)
 
-  // The owner saves through the normal photo endpoint. A 401 logs the user out, like on every other page.
   async function saveOwnPhoto(changes: PhotoChanges) {
     let response: Response
 
@@ -58,7 +55,6 @@ function PhotoCard({ photo, onOpen, onChanged, onSessionExpired }: PhotoCardProp
     onChanged()
   }
 
-  // Only the photo id is sent. The backend finds the owner in the database and the user from the session cookie.
   async function deleteOwnPhoto() {
     if (!canSendDelete(deleteStep) || deleteRunning.current) {
       return
@@ -93,7 +89,6 @@ function PhotoCard({ photo, onOpen, onChanged, onSessionExpired }: PhotoCardProp
       return
     }
 
-    // The card disappears at once; the lists then load again, so page numbers and counts stay correct.
     setDeleted(true)
     onChanged()
   }
@@ -146,7 +141,6 @@ function PhotoCard({ photo, onOpen, onChanged, onSessionExpired }: PhotoCardProp
 
           {deleteError && <p className="error">{deleteError}</p>}
 
-          {/* Edit and Delete are only for the owner. */}
           {canDeletePhoto(photo) &&
             (deleteStep === 'idle' ? (
               <div className="photo-owner-actions">

@@ -55,16 +55,12 @@ public class AuthController : ControllerBase
             CurrentPackage = package
         };
 
-        // One transaction: the account and its User role are saved together or not at all.
-        // UserManager uses this request's AppDbContext, so both saves run inside the transaction.
-        // Leaving this method without CommitAsync (an error result or an exception) rolls everything back.
         await using var transaction = await _context.Database.BeginTransactionAsync();
 
         var result = await _userManager.CreateAsync(user, request.Password);
 
         if (!result.Succeeded)
         {
-            // Only the Identity error codes, like DuplicateUserName or PasswordTooShort. Never the email or password.
             ActivityContext.SetDetails(HttpContext, "Rejected: " + string.Join(", ", result.Errors.Select(error => error.Code)));
             return BadRequest(result.Errors.Select(error => error.Description));
         }
@@ -74,7 +70,6 @@ public class AuthController : ControllerBase
         if (!role.Succeeded)
         {
             await transaction.RollbackAsync();
-            // The tracked entities would still look saved after the rollback.
             _context.ChangeTracker.Clear();
             ActivityContext.SetDetails(HttpContext, "Failed: the User role could not be assigned; nothing was saved");
             return StatusCode(StatusCodes.Status500InternalServerError, "The account could not be created. Please try again.");
@@ -82,17 +77,12 @@ public class AuthController : ControllerBase
 
         await transaction.CommitAsync();
 
-        // The visitor is still anonymous. The new account is the target of the action.
         ActivityContext.SetTarget(HttpContext, ActivityTargets.User, user.Id);
         ActivityContext.SetDetails(HttpContext, $"Package {package}");
 
         return Created($"/api/auth/users/{user.Id}", new { id = user.Id, email = user.Email });
     }
 
-    // Without useCookies: the answer is the bearer token JSON (accessToken, refreshToken), exactly as before.
-    // With ?useCookies=true (the browser): the answer is 204 without a body, and the browser session cookie is set.
-    // No token is sent then. SessionOriginGuard has already checked the Origin, so another site cannot log the
-    // browser in (login CSRF).
     [HttpPost("login")]
     [LogActivity(ActivityActions.AuthLogin)]
     public async Task<IActionResult> Login(LoginRequest request)
@@ -109,16 +99,13 @@ public class AuthController : ControllerBase
 
         _signInManager.AuthenticationScheme = useCookies ? IdentityConstants.ApplicationScheme : IdentityConstants.BearerScheme;
 
-        // isPersistent: false. The session cookie has no expiry date, so the browser deletes it when it is closed.
         var result = await _signInManager.PasswordSignInAsync(request.Email, request.Password, isPersistent: false, lockoutOnFailure: false);
 
         if (!result.Succeeded)
         {
-            // Logged as a failed anonymous login. The typed email and password are not saved.
             return Unauthorized();
         }
 
-        // The password check proved who the user is, so the login is saved as their action.
         var user = await _userManager.FindByNameAsync(request.Email);
 
         if (user is not null)
@@ -134,16 +121,9 @@ public class AuthController : ControllerBase
             return NoContent();
         }
 
-        // The bearer handler has already written the token JSON.
         return new EmptyResult();
     }
 
-    // Ends the browser session of THIS browser: the session cookie is deleted. Always 204, also without a session.
-    //
-    // The cookie is not stored on the server, so this cannot revoke a copy of it: a copied cookie keeps working until
-    // it expires (8 hours after its last use) or until the security stamp changes (password change). Other browsers
-    // and devices of the same user stay signed in, and bearer tokens are not affected.
-    // [RequireFrontendOrigin]: another site cannot log the user out (SessionOriginGuard).
     [HttpPost("logout")]
     [LogActivity(ActivityActions.AuthLogout)]
     [RequireFrontendOrigin]

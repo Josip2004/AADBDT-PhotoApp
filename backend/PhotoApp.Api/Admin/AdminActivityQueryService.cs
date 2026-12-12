@@ -6,8 +6,6 @@ using PhotoApp.Api.Photos;
 
 namespace PhotoApp.Api.Admin;
 
-// Read-only access to the activity log for administrators.
-// There is deliberately no way to change or delete log records through the API.
 public class AdminActivityQueryService
 {
     private const int MaxUserIdLength = 450;
@@ -19,7 +17,6 @@ public class AdminActivityQueryService
         _context = context;
     }
 
-    // Returns an error message, or null if the filters are valid.
     public static string? ValidateList(AdminActivityListRequest request)
     {
         if (request.UserId is not null && (request.UserId.Length > MaxUserIdLength || request.UserId.Any(char.IsControl)))
@@ -85,7 +82,6 @@ public class AdminActivityQueryService
         {
             var dateTo = PhotoQueryService.ToUtc(request.DateTo.Value);
 
-            // A date without a time, like 2026-12-01, includes that whole day (same rule as photo search).
             if (dateTo.TimeOfDay == TimeSpan.Zero)
             {
                 var nextDay = dateTo.AddDays(1);
@@ -99,7 +95,6 @@ public class AdminActivityQueryService
 
         var totalCount = await query.CountAsync();
 
-        // Newest first. Id breaks ties, so records with the same time always come in the same order.
         var items = await query
             .OrderByDescending(activity => activity.TimestampUtc)
             .ThenByDescending(activity => activity.Id)

@@ -2,13 +2,6 @@ using System.Security.Claims;
 
 namespace PhotoApp.Api.Auth;
 
-// How an ExternalIdentity is kept in the temporary external sign-in cookie between the provider's callback
-// and the React app's completion request.
-//
-// Only these claim types are written, all with the "photoapp:external:" prefix. They are deliberately NOT
-// the application's own types (NameIdentifier, Name, Role, Email), so a provider identity can never be
-// mistaken for a signed-in PhotoApp user or carry a role. Every claim the provider handler might have
-// added is removed first. Read refuses a principal with any other claim.
 public static class ExternalIdentityClaims
 {
     private const string Prefix = "photoapp:external:";
@@ -44,7 +37,6 @@ public static class ExternalIdentityClaims
         }
     }
 
-    // The identity and its single-use state ID, or null when anything is missing, repeated or unexpected.
     public static ExternalSignInState? Read(ClaimsPrincipal? principal)
     {
         if (principal?.Identities.Count() != 1)

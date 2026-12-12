@@ -2,8 +2,6 @@ using PhotoApp.Api.DTOs;
 
 namespace PhotoApp.Api.Photos;
 
-// The order of the checks decides which message the user sees when several things are wrong.
-// A new rule is a new handler added here; PhotoUploadService does not change.
 public static class UploadValidationChain
 {
     public static UploadValidationHandler Create()
@@ -54,7 +52,6 @@ public class ResizeValuesHandler : UploadValidationHandler
         return null;
     }
 
-    // No value means "keep the original size".
     private static bool IsValid(int? value)
     {
         return value is null || (value >= 1 && value <= ImageProcessor.MaxSideLength);
@@ -65,7 +62,6 @@ public class OutputFormatHandler : UploadValidationHandler
 {
     protected override string? Check(PhotoUploadRequest request)
     {
-        // No format means "keep the original format".
         var outputFormat = request.Format?.Trim().ToUpperInvariant();
 
         if (outputFormat is not null && !ImageProcessor.IsSupportedFormat(outputFormat))

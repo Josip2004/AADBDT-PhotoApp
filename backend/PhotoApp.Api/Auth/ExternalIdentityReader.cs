@@ -2,10 +2,6 @@ using Microsoft.AspNetCore.Authentication.OAuth;
 
 namespace PhotoApp.Api.Auth;
 
-// Adapter pattern: the client. It knows only the target interface IExternalIdentityAdapter and the common
-// model ExternalIdentity. It picks the adapter for the provider that just signed the user in (the scheme
-// name), asks it for the identity and checks the adapter's contract. It never sees Google's or GitHub's
-// formats, so a new provider needs a new adapter and a registration, but no change here.
 public class ExternalIdentityReader
 {
     private readonly IReadOnlyList<IExternalIdentityAdapter> _adapters;
@@ -28,7 +24,6 @@ public class ExternalIdentityReader
             throw new ExternalIdentityException($"The {provider} adapter returned an invalid identity.");
         }
 
-        // A missing email can never count as verified, whatever an adapter says.
         return identity.Email is null && identity.EmailVerified ? identity with { EmailVerified = false } : identity;
     }
 }

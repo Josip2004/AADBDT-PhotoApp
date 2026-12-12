@@ -3,8 +3,6 @@ using PhotoApp.Api.Photos;
 
 namespace PhotoApp.Api.Admin.Commands;
 
-// Command pattern: a concrete command. Changes the description and hashtags of any photo.
-// Receiver: PhotoEditService, the same code that owners use, so the validation rules are the same.
 public class EditPhotoCommand : IAdminCommand
 {
     private readonly int _photoId;
