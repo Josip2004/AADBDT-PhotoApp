@@ -65,7 +65,6 @@ public class PhotoDeleteService
             await transaction.CommitAsync();
         }
 
-        // Old text-only photos have no files.
         if (storedFilePath is not null)
         {
             await DeleteFilesAsync(photoId, storedFilePath);

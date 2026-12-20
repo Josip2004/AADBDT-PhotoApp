@@ -150,6 +150,7 @@ public static class AuthenticationSetup
                     authentication.AddGoogle(ExternalProviderNames.Google, options =>
                     {
                         ConfigureCommonOptions(options, clientId!, clientSecret!, "/signin-google", frontendOrigin);
+                        options.AdditionalAuthorizationParameters["prompt"] = "select_account";
                     });
                 }
                 else
