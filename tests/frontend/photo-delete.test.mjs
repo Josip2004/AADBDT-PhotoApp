@@ -104,7 +104,7 @@ test('backend: the owner endpoint, the unchanged admin endpoint and one shared d
   assert.match(command, /_photoDeleteService\.DeleteAsAdminAsync\(_photoId\)/)
   assert.doesNotMatch(command, /ExecuteDelete|IPhotoFileDeleter|AppDbContext/, 'the command no longer has its own copy of the delete code')
 
-  const service = read('backend/PhotoApp.Api/Photos/PhotoDeleteService.cs')
+  const service = read('backend/PhotoApp.Api/Photos/Services/PhotoDeleteService.cs')
   assert.equal(service.split('ExecuteDeleteAsync').length - 1, 2, 'links and photo row deleted in one place')
   assert.match(service, /FOR UPDATE/)
   assert.match(service, /await transaction\.CommitAsync\(\);\s*\}\s*\/\/ Old text-only photos have no files\./, 'files are deleted only after the commit')

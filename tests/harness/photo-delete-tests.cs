@@ -4,7 +4,7 @@
 #:property PublishAot=false
 
 // Owners delete their own photos (DELETE /api/photos/{id}); administrators still use DELETE /api/admin/photos/{id}.
-// Both use Photos/PhotoDeleteService (the admin through DeletePhotoCommand).
+// Both use Photos/Services/PhotoDeleteService (the admin through DeletePhotoCommand).
 // Against the DISPOSABLE test database only (tests/scripts/run-tests.sh, suite "photo-delete-harness", after a fresh
 // database with migrations and seed.sql). A local HTTP server on 127.0.0.1 runs the real controllers, the real
 // ActivityMiddleware and the real DatabaseActivityObserver. External sign-in is disabled.

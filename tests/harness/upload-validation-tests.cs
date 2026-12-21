@@ -3,7 +3,7 @@
 #:property NoWarn=NU1903
 #:property PublishAot=false
 
-// Step 9C.3: Chain of Responsibility for the upload request checks (Photos/UploadValidationHandler*.cs).
+// Step 9C.3: Chain of Responsibility for the upload request checks (Photos/Upload/UploadValidationHandler*.cs).
 // Offline only: no database (any attempt to open a connection throws), no Docker, no network, no files written,
 // no storage (the writer and deleter are fakes that only count calls), and no configuration files are read.
 // Run:  dotnet run --file upload-validation-tests.cs
@@ -192,7 +192,7 @@ Check("service, valid request: passes the chain and reaches the database limit c
 
 // ---------------------------------------------------------------------------------------------------------
 Section("6. The quota checks in PhotoUploadService are unchanged (source order)");
-var source = File.ReadAllText(Path.Combine("..", "..", "backend", "PhotoApp.Api", "Photos", "PhotoUploadService.cs"));
+var source = File.ReadAllText(Path.Combine("..", "..", "backend", "PhotoApp.Api", "Photos", "Upload", "PhotoUploadService.cs"));
 int At(string text) => source.IndexOf(text, StringComparison.Ordinal);
 int Count(string text) => source.Split(text).Length - 1;
 Check("the service calls only the first handler of the chain", Count("RequestChecks.Handle(request)") == 1 && Count("Validate(") == 0);
@@ -206,7 +206,7 @@ var commit = At("transaction.CommitAsync()");
 Check("inside the transaction: lock the user, then check the limit again, then save, then commit",
     begin > 0 && begin < lockUser && lockUser < recheck && recheck < addPhoto && addPhoto < commit);
 Check("the handlers have no database, storage or subscription dependency",
-    !Regex(File.ReadAllText(Path.Combine("..", "..", "backend", "PhotoApp.Api", "Photos", "UploadValidationHandlers.cs"))));
+    !Regex(File.ReadAllText(Path.Combine("..", "..", "backend", "PhotoApp.Api", "Photos", "Upload", "UploadValidationHandlers.cs"))));
 
 Console.WriteLine($"\nRESULT upload-validation-harness: {pass} passed, {fail} failed");
 return fail == 0 ? 0 : 1;

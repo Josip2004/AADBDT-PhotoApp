@@ -135,7 +135,7 @@ bash tests/scripts/s3-env.sh teardown     # before test-env.sh teardown (which r
 - `s3-env.sh verify` and every S3 suite compare the container's full id, name, image and its only port binding
   (`127.0.0.1:5436`) with the run's record.
 
-The application's S3 settings are documented in `backend/PhotoApp.Api/Photos/S3StorageCreator.cs`. Credentials
+The application's S3 settings are documented in `backend/PhotoApp.Api/Photos/Storage/S3StorageCreator.cs`. Credentials
 come from environment variables (`Storage__S3__AccessKeyId`, `Storage__S3__SecretAccessKey`) or user secrets, and
 are refused in appsettings files.
 

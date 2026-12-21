@@ -91,11 +91,6 @@ function AdminUserStatisticsView({ request, userId, version }: AdminUserStatisti
 
       {statistics && (
         <>
-          <p className="hint">
-            "Recorded" totals count only what the app has stored: the upload history (uploads of photos that still existed
-            when it was introduced, and every upload since) and the activity log (requests since logging started). They
-            are not complete lifetime totals. "Today" means since 00:00 UTC.
-          </p>
 
           <div className="stat-cards">
             <div className="stat-card">
